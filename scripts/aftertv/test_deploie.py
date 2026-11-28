@@ -59,7 +59,7 @@ def test_la_page_publiee(tmp_path):
     D.construit_page(str(tmp_path), etat, {'version': 1, 'loops': [{'id': 'x'}]})
     icones = sorted(os.listdir(os.path.join(D.SITE, 'icones')))
     assert {'og.png', 'favicon.ico', 'apple-touch-icon.png', 'site.webmanifest'} <= set(icones)
-    assert sorted(os.listdir(tmp_path)) == sorted(['config.json', 'index.html', 'interface.js', 'interface.css', 'manifest.json', 'miroir.js', 'montage.js', 'moteur.js', 'oreille.html', 'oreille.js', 'reglages.js', 'paires.json', 'regles_montage.json', 'py', 'visiteur.js', 'radio.js', 'tags-en.js', 'audience.js', 'titre.js', 'adresses.js', 'image.js', 'radios', 'version.txt', 'vhs.js', 'trails.js', 'ntsc.wasm', 'vhs-reglages.json', 'liens.js', 'lecteur.js', 'titre-lien.js', 'services', 'how-it-works.html', 'how-it-works.js', 'how-it-works.css', 'demos'] + icones)
+    assert sorted(os.listdir(tmp_path)) == sorted(['config.json', 'index.html', 'interface.js', 'interface.css', 'manifest.json', 'miroir.js', 'montage.js', 'moteur.js', 'oreille.html', 'oreille.js', 'reglages.js', 'paires.json', 'regles_montage.json', 'py', 'visiteur.js', 'radio.js', 'tags-en.js', 'audience.js', 'titre.js', 'adresses.js', 'image.js', 'radios', 'version.txt', 'vhs.js', 'trails.js', 'ntsc.wasm', 'vhs-reglages.json', 'liens.js', 'lecteur.js', 'titre-lien.js', 'services', 'how-it-works.html', 'how-it-works.js', 'how-it-works.css', 'library.html', 'library.js', 'library.css', 'library.json', 'demos'] + icones)
     assert sorted(os.listdir(tmp_path / 'radios')) == ['cbs.png', 'disco-fetish.png', 'tdm.png']
     for f in ('cbs.png', 'disco-fetish.png', 'tdm.png'):
         assert (tmp_path / 'radios' / f).read_bytes() == open(os.path.join(D.SITE, 'radios', f), 'rb').read()
@@ -79,7 +79,7 @@ def test_la_page_publiee(tmp_path):
         assert (tmp_path / d['fichier']).exists(), d
     for f in re.findall('(?:src|href)="(?:\\./)?([a-z]+\\.(?:js|css))"', html):
         assert (tmp_path / f).exists(), f
-    for page in ('index.html', 'oreille.html', 'how-it-works.html'):
+    for page in ('index.html', 'oreille.html', 'how-it-works.html', 'library.html'):
         html = (tmp_path / page).read_text(encoding='utf-8')
         for f in re.findall('(?:href|content)="(?:https://odcstudio\\.fr/after-tv/)?([a-z0-9-]+\\.(?:png|ico|webmanifest))"', html):
             assert (tmp_path / f).exists(), (page, f)
@@ -88,6 +88,10 @@ def test_la_page_publiee(tmp_path):
     assert voulus and voulus == set(os.listdir(tmp_path / 'py')), voulus
     assert json.loads((tmp_path / 'config.json').read_text()) == {'manifest': 'manifest.json', 'ecran': './', 'medias': 'https://pub-abc123.r2.dev/', 'direct': 'https://after-tv-relais.you.workers.dev'}
     assert json.loads((tmp_path / 'manifest.json').read_text())['loops'] == [{'id': 'x'}]
+    assert 'href="library.html"' in (tmp_path / 'how-it-works.html').read_text(encoding='utf-8')
+    biblio = json.loads((tmp_path / 'library.json').read_text(encoding='utf-8'))
+    assert biblio['version'] == 1 and 'originaux' in biblio and ('nsfw' in biblio)
+    assert '\\' not in (tmp_path / 'library.json').read_text(encoding='utf-8')
 
 def test_reglages_du_dashboard(tmp_path):
     p = tmp_path / 'settings.json'
@@ -102,7 +106,7 @@ def test_tout_fichier_lu_par_la_page_est_publie():
     import deploie
     site = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'aftertv', 'site')
     lus = set()
-    for f in ('index.html', 'interface.js', 'visiteur.js', 'radio.js', 'tags-en.js', 'audience.js', 'montage.js', 'miroir.js', 'moteur.js', 'reglages.js', 'oreille.js'):
+    for f in ('index.html', 'interface.js', 'visiteur.js', 'radio.js', 'tags-en.js', 'audience.js', 'montage.js', 'miroir.js', 'moteur.js', 'reglages.js', 'oreille.js', 'library.js'):
         p = os.path.join(site, f)
         if not os.path.exists(p):
             continue

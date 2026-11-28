@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>After TV Library</title>
+    <meta
+      name="description"
+      content="Every loop of Rien's library, with all its tags. Filter, preview and download."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" href="favicon.ico" sizes="any" />
+    <link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32" />
+
+    <link rel="stylesheet" href="interface.css" />
+    <link rel="stylesheet" href="library.css" />
+  </head>
+  <body>
+    <header class="tete">
+      <a class="marque" href="./">After TV</a>
+      <span class="doc-nom">Library</span>
+      <a class="lien-tete" href="how-it-works.html">How it works</a>
+    </header>
+
+    <div class="biblio">
+      <section class="intro">
+        <h1>Every loop</h1>
+        <p>
+          All of Rien's library: the loops After TV cuts to your music, with every tag they carry. Filter,
+          preview, select and download. Free to use.
+        </p>
+        <p>
+          Each loop comes as a light MP4 (720p, plays anywhere) and, for most, as its original file (mostly
+          DXV, the codec Resolume plays).
+        </p>
+        <p class="chiffres-biblio" id="resume" aria-live="polite">Loading the library…</p>
+      </section>
+
+      <div class="barre" role="search">
+        <label class="recherche">
+          <span class="visuellement-cache">Search loops</span>
+          <input
+            type="search"
+            id="q"
+            placeholder="Search a name or a tag"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </label>
+        <label class="tri">
+          <span>Sort</span>
+          <select id="tri">
+            <option value="timeline">Timeline</option>
+            <option value="nom">Name</option>
+            <option value="duree">Longest</option>
+            <option value="poids">Largest</option>
+          </select>
+        </label>
+
+        <button
+          type="button"
+          class="btn-nsfw"
+          id="nsfw"
+          aria-pressed="false"
+          title="Show adult content: nudity, sex, violence (18+)"
+        >
+          NSFW
+        </button>
+        <button
+          type="button"
+          class="btn-ligne"
+          id="ouvre-filtres"
+          aria-expanded="false"
+          aria-controls="filtres"
+        >
+          Filters
+        </button>
+      </div>
+
+      <div class="actifs" id="actifs" hidden></div>
+
+      <div class="corps">
+        <aside class="filtres" id="filtres" aria-label="Filters"></aside>
+        <main>
+          <ul class="grille" id="grille" aria-label="Loops"></ul>
+          <p class="vide" id="vide" hidden>No loop matches these filters.</p>
+          <div class="suite" id="suite" aria-hidden="true"></div>
+        </main>
+      </div>
+    </div>
+
+    <div class="selection" id="selection" hidden role="region" aria-label="Selection">
+      <div class="sel-ligne">
+        <p class="sel-compte" id="sel-compte" aria-live="polite"></p>
+        <div class="sel-actions">
+          <button type="button" class="btn-ligne" id="tout">Select all shown</button>
+          <button type="button" class="btn-ligne" id="rien">Clear</button>
+        </div>
+      </div>
+      <div class="sel-ligne">
+        <div class="sel-actions">
+          <button type="button" class="btn-plein" id="dl-dossier">Download to a folder</button>
+          <button type="button" class="btn-ligne" id="dl-zip">ZIP</button>
+          <button type="button" class="btn-ligne" id="dl-un">One by one</button>
+          <button type="button" class="btn-ligne" id="liens-mp4">Copy links</button>
+          <button
+            type="button"
+            class="btn-ligne"
+            id="liste-originaux"
+            title="A list of the original files (DXV, for Resolume). wget --content-disposition -i the-list.txt"
+          >
+            Originals list
+          </button>
+        </div>
+      </div>
+      <div class="progres" id="progres" hidden>
+        <div class="jauge-dl"><i id="jauge"></i></div>
+        <p id="progres-texte" aria-live="polite"></p>
+        <button type="button" class="btn-ligne" id="annule" hidden>Cancel</button>
+      </div>
+    </div>
+
+    <dialog id="age" aria-labelledby="age-titre">
+      <form method="dialog">
+        <h2 id="age-titre">Adult content</h2>
+        <p>These loops show nudity, sex and violence. Only show them if you are 18 or older.</p>
+        <p class="note">They are not online in the web format: you get the original file only.</p>
+        <div class="sel-actions">
+          <button value="non" class="btn-ligne">Cancel</button>
+          <button value="oui" class="btn-plein">I am 18+, show them</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script type="module" src="library.js"></script>
+  </body>
+</html>

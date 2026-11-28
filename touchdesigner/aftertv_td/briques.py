@@ -107,6 +107,8 @@ class Kick(Brique):
 RECALE_TEMPS = 8
 RECALE_KICKS = 6
 ACCORD_KICKS = 0.06
+DEPART_SANS_KICK_S = 4.0
+SEUIL_SON = 0.0001
 
 class Grille(Brique):
     nom = 'grille'
@@ -122,6 +124,7 @@ class Grille(Brique):
         self._kicks: list[float] = []
         self._kicks_longs: list[float] = []
         self._grille: list[float] = []
+        self._son_depuis: float | None = None
 
     def _kick_sur(self) -> float | None:
         per = self.clock.period
@@ -139,6 +142,8 @@ class Grille(Brique):
             t0 = t - len(x) / self.sr
             self.clock.push_audio(x, t0)
             kicks = self.kick.push(x, t0)
+            if self._son_depuis is None and float(np.sqrt(np.mean(x * x))) > SEUIL_SON:
+                self._son_depuis = t0
             self._kicks = (self._kicks + kicks)[-8:]
             self._kicks_longs = (self._kicks_longs + kicks)[-64:]
         bpm = entrees.valeur(NOMS_BPM)
@@ -149,10 +154,10 @@ class Grille(Brique):
             self.clock.tap(t)
         if entrees.compte(('un',)):
             self._poser_le_un(t)
-        elif self.clock._next_t is None and kicks:
-            sur = self._kick_sur()
-            if sur is not None:
-                self._poser_le_un(sur)
+        elif self.clock._next_t is None and kicks and (self._kick_sur() is not None):
+            self._poser_le_un(self._kick_sur())
+        elif self.clock._next_t is None and self._son_depuis is not None and (t - self._son_depuis >= DEPART_SANS_KICK_S):
+            self._poser_le_un(t)
         for beat in self.clock.poll(t):
             self._attente.append(beat)
             self._dernier = beat

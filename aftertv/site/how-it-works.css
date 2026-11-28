@@ -94,6 +94,41 @@ button {
 .doc-nom {
   color: var(--ink-muted);
 }
+.vers-biblio,
+.btn-biblio {
+  font: var(--label);
+  letter-spacing: var(--track-button);
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  min-height: var(--hit);
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--s3);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+.vers-biblio {
+  gap: 0.5em;
+}
+.btn-biblio {
+  padding: 0 var(--s4);
+  background: var(--ink);
+  color: var(--ground);
+  border-color: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .vers-biblio:hover {
+    background: var(--fill-hover);
+    border-color: var(--ink);
+  }
+  .btn-biblio:hover {
+    background: #fff;
+  }
+}
 .statut {
   margin-left: auto;
   display: flex;
@@ -2214,6 +2249,15 @@ h2 {
     --hdr: 52px;
   }
   .doc-nom {
+    display: none;
+  }
+  .vers-biblio {
+    padding: 0 var(--s2);
+  }
+  .vers-biblio .long {
+    display: none;
+  }
+  .statut #statut-recit {
     display: none;
   }
   .tete {

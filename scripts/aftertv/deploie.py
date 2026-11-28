@@ -11,6 +11,7 @@ import tempfile
 import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from nettoie import nettoie_dossier
+from bibliotheque import bibliotheque
 ICI = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(ICI, '..', '..'))
 SITE = os.path.join(REPO, 'aftertv', 'site')
@@ -19,7 +20,7 @@ SORTIE = os.path.join(REPO, 'aftertv', 'deploiement.json')
 REGLAGES = os.path.join(REPO, 'scripts', 'beatgrid', 'settings.json')
 BUCKET = 'after-tv'
 PROJET = 'after-tv'
-FICHIERS_PAGE = ('index.html', 'interface.js', 'interface.css', 'montage.js', 'miroir.js', 'oreille.html', 'oreille.js', 'moteur.js', 'reglages.js', 'paires.json', 'regles_montage.json', 'visiteur.js', 'radio.js', 'tags-en.js', 'audience.js', 'titre.js', 'adresses.js', 'image.js', 'vhs.js', 'trails.js', 'how-it-works.html', 'how-it-works.js', 'how-it-works.css', 'radios/cbs.png', 'radios/disco-fetish.png', 'radios/tdm.png', 'liens.js', 'lecteur.js', 'titre-lien.js', 'services/youtube.svg', 'services/soundcloud.svg', 'services/spotify.svg', 'services/mixcloud.svg', 'services/applemusic.svg')
+FICHIERS_PAGE = ('index.html', 'interface.js', 'interface.css', 'montage.js', 'miroir.js', 'oreille.html', 'oreille.js', 'moteur.js', 'reglages.js', 'paires.json', 'regles_montage.json', 'visiteur.js', 'radio.js', 'tags-en.js', 'audience.js', 'titre.js', 'adresses.js', 'image.js', 'vhs.js', 'trails.js', 'how-it-works.html', 'how-it-works.js', 'how-it-works.css', 'library.html', 'library.js', 'library.css', 'radios/cbs.png', 'radios/disco-fetish.png', 'radios/tdm.png', 'liens.js', 'lecteur.js', 'titre-lien.js', 'services/youtube.svg', 'services/soundcloud.svg', 'services/spotify.svg', 'services/mixcloud.svg', 'services/applemusic.svg')
 MODULES_PAGE = {'beatgrid': ('kick.py', 'sections.py', 'structure.py', 'oreille_web.py', 'grid.py', 'sequencer.py', 'etiquettes.py', 'plans_loops.py', 'live.py', 'outils_auto.py', 'miroir_web.py', 'morceau.py', 'pilote_web.py', 'motifs.py', 'matiere.py', 'groove.py', 'montee_mix.py', 'memoire_set.py', 'montage_ecoute.py', 'densite.py', 'voix_instruments.py'), 'aftertv': ('reconnait.py',)}
 
 def wrangler_cmd() -> list[str]:
@@ -90,6 +91,8 @@ def construit_page(dossier: str, etat: dict, manifeste: dict | None) -> None:
         json.dump(config, fh, ensure_ascii=False, indent=1)
     with open(os.path.join(dossier, 'manifest.json'), 'w', encoding='utf-8') as fh:
         json.dump(manifeste or {'version': 1, 'loops': []}, fh, ensure_ascii=False)
+    with open(os.path.join(dossier, 'library.json'), 'w', encoding='utf-8') as fh:
+        json.dump(bibliotheque(manifeste), fh, ensure_ascii=False, separators=(',', ':'))
 
 def ajoute_tons(manifeste: dict | None, tags_path: str | None=None) -> dict | None:
     if not manifeste:

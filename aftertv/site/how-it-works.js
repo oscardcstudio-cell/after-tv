@@ -1,6 +1,6 @@
 import { index as indexer, trouve } from './miroir.js';
 import * as M from './montage.js';
-import { libelleTag, libelleFamille, VALEURS } from './tags-en.js';
+import { libelleTag, libelleFamille, VALEURS, styleEn, VITESSES, THEMES } from './tags-en.js';
 import { parametreSur } from './adresses.js';
 import { composerCouches } from './vhs.js';
 const PARTIES = {
@@ -81,35 +81,6 @@ function tonaliteEn(t) {
     ? `${m[1]} ${(m[2] && m[2].toLowerCase().startsWith('min')) || m[2] === 'm' ? 'minor' : 'major'}`
     : null;
 }
-const STYLES = {
-  'ambiant, expérimental': 'ambient, experimental',
-  'pop, rock, psyché': 'pop, rock, psychedelic',
-  'hard techno, industriel': 'hard techno, industrial',
-};
-const styleEn = (s) => STYLES[s] ?? s;
-const VITESSES = { lent: 'slow', moyen: 'medium', rapide: 'fast' };
-const THEMES = {
-  films: 'films',
-  humains: 'humans',
-  street: 'street',
-  'house loops': 'house loops',
-  space: 'space',
-  mask: 'masks',
-  psyché: 'psychedelic',
-  glitch: 'glitch',
-  'motion graphic 3d': '3D motion graphics',
-  'pixel sorting': 'pixel sorting',
-  nature: 'nature',
-  clips: 'music videos',
-  horror: 'horror',
-  danseur: 'dancers',
-  machine: 'machines',
-  weird: 'weird',
-  animation: 'animation',
-  'kevin converti & classé en 2 parties': 'mixed footage',
-  'destruction crash': 'destruction',
-  'destruction crash': 'destruction',
-};
 function tagEn(t) {
   const s = String(t ?? '');
   if (s.startsWith('thème:')) {

@@ -79,7 +79,7 @@ Pulses are 1 for one frame. Values hold until they change. Text values that are 
   - `confiance`;
   - `kick_cale` (pulse when a kick landed on the grid).
 
-Without `un`, the grid starts on the first kick that is followed by another one or two beats later. It re-locks by itself when it falls off-beat.
+Without `un`, the grid starts on the first kick that is followed by another one or two beats later. With no kick at all (an intro, a break), it starts anyway after 4 seconds of sound, at the `Bpm` tempo, so the edit never freezes. It re-locks on the kick by itself when it falls off-beat.
 
 ### aftertv_sections
 

@@ -126,7 +126,7 @@ def demo(parent_op):
         mv = d.create(moviefileinTOP, f'couche{k}')
         mv.nodeX, mv.nodeY = (600, 300 - 200 * k)
         mv.par.file.expr = f"(lambda c: c.val if c is not None else '')(op('aftertv_montage/couches')[{k}, 'fichier'])"
-        _etape(f'repere couche {k}', lambda mv=mv, k=k: (setattr(mv.par.cuepoint, 'expr', f"op('aftertv_montage')['c{k}_depart']"), setattr(mv.par.cuepointunit, 'val', 'fraction'), setattr(mv.par.cuepulse if hasattr(mv.par, 'cuepulse') else mv.par.cue, 'expr', f"op('aftertv_montage')['c{k}_coupe']")))
+        _etape(f'repere couche {k}', lambda mv=mv, k=k: (setattr(mv.par.cuepoint, 'expr', f"op('aftertv_montage')['c{k}_depart']"), setattr(mv.par.cuepointunit, 'val', 'fraction'), setattr(mv.par.cue, 'expr', f"op('aftertv_montage')['c{k}_coupe'].eval() > 0.5")))
         lv = d.create(levelTOP, f'opacite{k}')
         lv.nodeX, lv.nodeY = (800, 300 - 200 * k)
         mv.outputConnectors[0].connect(lv.inputConnectors[0])
@@ -140,9 +140,9 @@ def demo(parent_op):
 def _compose(d, a, b, k):
     c = d.create(compositeTOP, f'compose{k}')
     c.nodeX, c.nodeY = (1000, 300 - 200 * k)
-    a.outputConnectors[0].connect(c.inputConnectors[0])
     b.outputConnectors[0].connect(c.inputConnectors[0])
-    _etape(f'fusion couche {k}', lambda: setattr(c.par.operand, 'expr', f"'add' if op('aftertv_montage')['c{k}_add'] else 'over'"))
+    a.outputConnectors[0].connect(c.inputConnectors[1])
+    _etape(f'fusion couche {k}', lambda: setattr(c.par.operand, 'expr', f"'add' if op('aftertv_montage')['c{k}_add'].eval() > 0.5 else 'over'"))
     return c
 
 def construit(racine='/project1', tox=True, avec_demo=True):

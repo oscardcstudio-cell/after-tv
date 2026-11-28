@@ -9,6 +9,7 @@ DOSSIER_TD = os.path.dirname(ICI)
 
 def construit(avec_demo=True):
     os.environ['AFTERTV_TOX'] = os.path.join(tempfile.gettempdir(), 'aftertv-tox')
+    td.ETATS.clear()
     noms, projet = faux_td.noms_td()
     chemin = os.path.join(DOSSIER_TD, 'construit.py')
     g = dict(noms, __file__=chemin, __name__='construit')
@@ -107,3 +108,28 @@ def test_le_montage_ecrit_ses_couches(exemples):
     assert out['c1_loop'] >= 0
     lignes = m.enfants['couches'].lignes
     assert lignes[0] == ['couche', 'fichier', 'nom', 'depart'] and lignes[1][1].endswith('.mp4')
+
+def test_une_brique_ne_cuit_qu_une_fois_par_image(monkeypatch):
+    projet, g = construit(avec_demo=False)
+    k = projet.enfants['aftertv_kick']
+    son = faux_td.SourceCHOP(['chan1'], SR)
+    x, periode, temps = morceau(2, 0, 0)
+    image = {'n': 0}
+    monkeypatch.setattr(td, '_image', lambda: image['n'])
+    coups = 0
+    for t, bloc in images(x):
+        image['n'] += 1
+        son.tranche = bloc[None, :]
+        a = cuire(k, son)
+        son.tranche = np.zeros((1, 0), np.float32)
+        b = cuire(k, son)
+        assert a == b
+        coups += a['kick']
+    assert coups >= 6
+    assert td.ETATS[k.enfants['brique'].path].echantillons == len(x) - len(x) % (SR // 60)
+
+def test_la_grille_part_sans_kick():
+    x = (0.05 * np.sin(2 * np.pi * 440 * np.arange(SR * 8) / SR)).astype(np.float32)
+    gr = briques.Grille(SR, bpm=124.0)
+    vus = sum((gr.cuit(t, b, briques.Entrees())['temps'] for t, b in images(x)))
+    assert 6 <= vus <= 10, vus
