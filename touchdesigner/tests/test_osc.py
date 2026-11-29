@@ -16,15 +16,15 @@ def test_la_chaine_envoie_break_drop_kick_et_textes(exemples):
     for k in range(0, len(x) - osc.BLOC + 1, osc.BLOC):
         prog.bloc(x[k:k + osc.BLOC])
     adresses = {a for a, _ in recus}
-    assert ('/aftertv/oreille/break', 1.0) in recus and ('/aftertv/oreille/drop', 1.0) in recus
+    assert ('/aftertv/ear/break', 1.0) in recus and ('/aftertv/ear/drop', 1.0) in recus
     assert sum((1 for a, v in recus if a == '/aftertv/kick' and v == 1.0)) >= 60
-    assert sum((1 for a, v in recus if a == '/aftertv/grille/temps' and v == 1.0)) >= 100
-    assert ('/aftertv/grille/temps', 0.0) in recus
-    assert any((a == '/aftertv/texte/oreille/partie' and v == 'break' for a, v in recus))
-    assert any((a == '/aftertv/texte/montage/couche1' and str(v).endswith('.mp4') for a, v in recus))
+    assert sum((1 for a, v in recus if a == '/aftertv/grid/beat' and v == 1.0)) >= 100
+    assert ('/aftertv/grid/beat', 0.0) in recus
+    assert any((a == '/aftertv/text/ear/part' and v == 'break' for a, v in recus))
+    assert any((a == '/aftertv/text/montage/layer1' and str(v).endswith('.mp4') for a, v in recus))
     assert '/aftertv/montage/c1_loop' in adresses
-    bpms = [v for a, v in recus if a == '/aftertv/grille/bpm']
-    temps = sum((1 for a, v in recus if a == '/aftertv/grille/temps' and v == 1.0))
+    bpms = [v for a, v in recus if a == '/aftertv/grid/bpm']
+    temps = sum((1 for a, v in recus if a == '/aftertv/grid/beat' and v == 1.0))
     assert len(bpms) <= temps + 2
 
 def test_une_commande_de_touchdesigner_pose_le_tempo():
@@ -47,7 +47,7 @@ def test_de_bout_en_bout_en_udp(tmp_path):
     f = tmp_path / 'son.npy'
     np.save(f, x)
     try:
-        assert osc.main(['--fichier', str(f), '--vite', '--port', str(port), '--ecoute', '0', '--bpm', str(BPM), '--sans-fine']) == 0
+        assert osc.main(['--file', str(f), '--fast', '--port', str(port), '--listen', '0', '--bpm', str(BPM), '--no-fine']) == 0
     finally:
         import time
         time.sleep(0.3)

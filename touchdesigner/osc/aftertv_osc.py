@@ -7,25 +7,25 @@ import sys
 import time
 import numpy as np
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')))
-from aftertv_td import briques, manifeste
+from aftertv_td import briques, english, manifeste
 SR = 44100
 BLOC = 512
-COMMANDES = ('bpm', 'tap', 'un', 'force_drop', 'force_break')
+COMMANDES = ('bpm', 'tap', 'one', 'force_drop', 'force_break')
 IMPULSIONS = {'grille': ('temps', 'premier', 'kick_cale'), 'oreille': ('temps',), 'montage': ('temps', 'c1_coupe', 'c2_coupe', 'c3_coupe')}
 
 class Programme:
 
-    def __init__(self, envoyer, sr: int=SR, bpm: float=128.0, fine: bool=True, loops: str | None=None, dossier: str | None=None, prefixe: str='/aftertv', mood: str='tout'):
+    def __init__(self, envoyer, sr: int=SR, bpm: float=128.0, fine: bool=True, loops: str | None=None, dossier: str | None=None, prefixe: str='/aftertv', mood: str='all'):
         self.envoyer, self.sr, self.prefixe = (envoyer, sr, prefixe.rstrip('/'))
         self.grille = briques.Grille(sr, bpm=bpm)
         self.oreille = briques.oreille(sr, fine=fine)
-        self.montage = briques.Montage(manifeste.charge(loops, dossier), mood=mood) if loops else None
+        self.montage = briques.Montage(manifeste.charge(loops, dossier), mood={'all': 'tout'}.get(mood, mood)) if loops else None
         self.echantillons = 0
         self.commandes: queue.Queue = queue.Queue()
         self._envoye: dict = {}
         self._a_zero: set = set()
         self._bpm: float | None = None
-        self._coups_vus = {k: 0 for k in ('kick', 'caisse', 'hihat', 'note')}
+        self._coups_vus = {k: 0 for k in ('kick', 'snare', 'hihat', 'note')}
 
     def commande(self, nom: str, valeur=1.0) -> None:
         self.commandes.put((nom, valeur))
@@ -40,7 +40,8 @@ class Programme:
             if nom == 'bpm':
                 self._bpm = float(v)
             elif nom in COMMANDES:
-                ev[nom] = ev.get(nom, 0) + 1
+                n = english.channel_fr(nom)
+                ev[n] = ev.get(n, 0) + 1
         if self._bpm:
             valeurs['bpm'] = self._bpm
         return briques.Entrees(valeurs, ev)
@@ -64,13 +65,13 @@ class Programme:
             m = self.montage.cuit(t, None, briques.Entrees(o, {'temps': int(o['temps'])}), oreille=self.oreille)
             self._sortie('montage', m)
             for k, fichier, nom, _depart in self.montage.table:
-                self._envoie(f'{self.prefixe}/texte/montage/couche{k}', fichier)
+                self._envoie(f'{self.prefixe}/text/montage/layer{k}', fichier)
             self._textes('montage', self.montage.textes)
         self._textes('oreille', self.oreille.textes)
 
     def _coups(self) -> None:
         o = self.oreille.o
-        listes = {'kick': o._kicks, 'caisse': o._marques.get('caisses', []), 'hihat': o._marques.get('hats', []), 'note': o._marques.get('notes', [])}
+        listes = {'kick': o._kicks, 'snare': o._marques.get('caisses', []), 'hihat': o._marques.get('hats', []), 'note': o._marques.get('notes', [])}
         for nom, liste in listes.items():
             dernier = liste[-1] if liste else None
             if dernier is not None and dernier != self._coups_vus[nom]:
@@ -79,7 +80,7 @@ class Programme:
 
     def _sortie(self, brique: str, sortie: dict) -> None:
         for canal, v in sortie.items():
-            adresse = f'{self.prefixe}/{brique}/{canal}'
+            adresse = f'{self.prefixe}/{english.bricks(brique)}/{english.channel(canal)}'
             if canal in IMPULSIONS.get(brique, ()):
                 if v:
                     self._impulsion(adresse)
@@ -87,8 +88,8 @@ class Programme:
                 self._envoie(adresse, round(float(v), 3))
 
     def _textes(self, brique: str, textes: dict) -> None:
-        for nom, v in textes.items():
-            self._envoie(f'{self.prefixe}/texte/{brique}/{nom}', str(v))
+        for nom, v in english.texts(textes.items()):
+            self._envoie(f'{self.prefixe}/text/{english.bricks(brique)}/{nom}', v)
 
     def _impulsion(self, adresse: str) -> None:
         self._envoye.pop(adresse, None)
@@ -108,7 +109,7 @@ def blocs_fichier(chemin: str, sr: int=SR, bloc: int=BLOC):
             yield x[k:k + bloc]
         return
     if not shutil.which('ffmpeg'):
-        raise SystemExit('ffmpeg introuvable : il lit le fichier son')
+        raise SystemExit('ffmpeg not found: it reads the sound file')
     p = subprocess.Popen(['ffmpeg', '-v', 'error', '-i', chemin, '-f', 'f32le', '-ac', '1', '-ar', str(sr), '-'], stdout=subprocess.PIPE)
     try:
         while True:
@@ -123,7 +124,7 @@ def blocs_entree(appareil, sr: int=SR, bloc: int=BLOC):
     try:
         import sounddevice as sd
     except ImportError:
-        raise SystemExit('pip install sounddevice  (pour lire une entree de la carte son)')
+        raise SystemExit('pip install sounddevice  (to read a sound card input)')
     file: queue.Queue = queue.Queue(maxsize=256)
 
     def rappel(data, frames, temps, statut):
@@ -136,43 +137,43 @@ def blocs_entree(appareil, sr: int=SR, bloc: int=BLOC):
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description='After TV -> OSC (TouchDesigner, Resolume...)')
     source = ap.add_mutually_exclusive_group(required=True)
-    source.add_argument('--entree', help='entree de la carte son (nom ou numero) ; --liste les montre')
-    source.add_argument('--fichier', help='un fichier son, joue a vitesse reelle (--vite : sans attendre)')
-    source.add_argument('--liste', action='store_true', help='liste les entrees de la carte son')
-    ap.add_argument('--hote', default='127.0.0.1')
-    ap.add_argument('--port', type=int, default=10000, help="le port de l'OSC In CHOP")
-    ap.add_argument('--ecoute', type=int, default=10001, help='port ou recevoir bpm, tap, un...')
-    ap.add_argument('--prefixe', default='/aftertv')
+    source.add_argument('--input', help='sound card input (name or number); --list shows them')
+    source.add_argument('--file', help='a sound file, played in real time (--fast: without waiting)')
+    source.add_argument('--list', action='store_true', help='list the sound card inputs')
+    ap.add_argument('--host', default='127.0.0.1')
+    ap.add_argument('--port', type=int, default=10000, help="the OSC In CHOP's port")
+    ap.add_argument('--listen', type=int, default=10001, help='port that receives bpm, tap, one...')
+    ap.add_argument('--prefix', default='/aftertv')
     ap.add_argument('--bpm', type=float, default=128.0)
-    ap.add_argument('--sans-fine', action='store_true', help="sans l'ecoute fine (4 fois moins de calcul)")
-    ap.add_argument('--loops', help='tags.json (tagueur) ou manifest.json (prepare.py) : lance le montage')
-    ap.add_argument('--dossier', help='le dossier des loops de --loops')
-    ap.add_argument('--mood', default='tout', choices=('tout', 'house', 'techno'))
-    ap.add_argument('--vite', action='store_true')
+    ap.add_argument('--no-fine', action='store_true', help='without fine listening (4 times less work)')
+    ap.add_argument('--loops', help='tags.json (tagger) or manifest.json (prepare.py): runs the montage')
+    ap.add_argument('--folder', help='the folder of the --loops loops')
+    ap.add_argument('--mood', default='all', choices=('all', 'house', 'techno'))
+    ap.add_argument('--fast', action='store_true')
     a = ap.parse_args(argv)
-    if a.liste:
+    if a.list:
         import sounddevice as sd
         print(sd.query_devices())
         return 0
     from pythonosc.dispatcher import Dispatcher
     from pythonosc.osc_server import ThreadingOSCUDPServer
     from pythonosc.udp_client import SimpleUDPClient
-    client = SimpleUDPClient(a.hote, a.port)
-    prog = Programme(client.send_message, bpm=a.bpm, fine=not a.sans_fine, loops=a.loops, dossier=a.dossier, prefixe=a.prefixe, mood=a.mood)
+    client = SimpleUDPClient(a.host, a.port)
+    prog = Programme(client.send_message, bpm=a.bpm, fine=not a.no_fine, loops=a.loops, dossier=a.folder, prefixe=a.prefix, mood=a.mood)
     d = Dispatcher()
     for nom in COMMANDES:
         d.map(f'{prog.prefixe}/{nom}', lambda adr, *args, n=nom: prog.commande(n, args[0] if args else 1.0))
         d.map(f'/{nom}', lambda adr, *args, n=nom: prog.commande(n, args[0] if args else 1.0))
-    serveur = ThreadingOSCUDPServer(('0.0.0.0', a.ecoute), d)
+    serveur = ThreadingOSCUDPServer(('0.0.0.0', a.listen), d)
     import threading
     threading.Thread(target=serveur.serve_forever, daemon=True).start()
-    print(f'After TV -> osc://{a.hote}:{a.port}{prog.prefixe}/...  (commandes sur le port {a.ecoute})')
-    blocs = blocs_fichier(a.fichier) if a.fichier else blocs_entree(a.entree)
+    print(f'After TV -> osc://{a.host}:{a.port}{prog.prefixe}/...  (commands on port {a.listen})')
+    blocs = blocs_fichier(a.file) if a.file else blocs_entree(a.input)
     depart = time.monotonic()
     try:
         for x in blocs:
             prog.bloc(x)
-            if a.fichier and (not a.vite):
+            if a.file and (not a.fast):
                 attente = prog.echantillons / SR - (time.monotonic() - depart)
                 if attente > 0:
                     time.sleep(attente)

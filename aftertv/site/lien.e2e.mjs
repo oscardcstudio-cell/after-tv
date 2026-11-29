@@ -161,9 +161,27 @@ const capture = async (page, nom) => {
     await page.screenshot({ path: join(CAPTURES, `lien-${nom}.png`) });
   }
 };
-async function nouvellePage(viewport = { width: 1280, height: 720 }) {
-  const ctx = await navigateur.newContext({ viewport, permissions: ['clipboard-read', 'clipboard-write'] });
+const TELEPHONE = {
+  isMobile: true,
+  hasTouch: true,
+  userAgent:
+    'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+};
+const MICRO = () => {
+  window.__micros = 0;
+  navigator.mediaDevices.getUserMedia = async () => {
+    window.__micros++;
+    return new AudioContext().createMediaStreamDestination().stream;
+  };
+};
+async function nouvellePage(viewport = { width: 1280, height: 720 }, { telephone = false } = {}) {
+  const ctx = await navigateur.newContext({
+    viewport,
+    permissions: ['clipboard-read', 'clipboard-write'],
+    ...(telephone ? TELEPHONE : {}),
+  });
   await ctx.addInitScript(PARTAGE);
+  await ctx.addInitScript(MICRO);
   await ctx.route(/^https:\/\/www\.youtube\.com\//, (r) =>
     r.fulfill({
       status: 200,
@@ -191,7 +209,8 @@ async function nouvellePage(viewport = { width: 1280, height: 720 }) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => erreurs.push(String(e)));
   await page.goto(PAGE);
-  await page.waitForFunction(() => window.__visiteur?.moteurPret?.(), null, { timeout: 15e3 });
+  if (telephone) await page.waitForFunction(() => !!window.__visiteur, null, { timeout: 15e3 });
+  else await page.waitForFunction(() => window.__visiteur?.moteurPret?.(), null, { timeout: 15e3 });
   return { ctx, page };
 }
 const presse = (page, texte) => page.evaluate((t) => navigator.clipboard.writeText(t), texte);
@@ -393,6 +412,47 @@ try {
     const deborde = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
     verifie(!deborde, '375 px : pas de défilement horizontal');
     await capture(page, 'entree-375');
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await nouvellePage({ width: 412, height: 915 }, { telephone: true });
+    const bouton = page.locator('#entree-lien [data-coller]');
+    verifie(
+      (await bouton.isVisible()) && (await bouton.isEnabled()),
+      "téléphone : Paste a link sur l'accueil, actif tout de suite",
+    );
+    verifie(
+      await page.evaluate(() => {
+        const e2 = document.getElementById('entree');
+        return e2.scrollHeight <= e2.clientHeight;
+      }),
+      "téléphone : l'accueil tient sans défiler avec le lien",
+    );
+    await capture(page, 'entree-telephone');
+    await presse(page, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+    await bouton.click();
+    await page.waitForFunction(() => window.__visiteur.ecoute(), null, { timeout: 5e3 });
+    const e = await etat(page);
+    verifie(
+      e.cadre?.startsWith('https://www.youtube.com/embed/dQw4w9WgXcQ'),
+      `téléphone : le lecteur YouTube (${e.cadre})`,
+    );
+    verifie(
+      e.source === 'mic' &&
+        e.faux.demarres.join() === 'mic' &&
+        !e.faux.partages.length &&
+        (await page.evaluate(() => window.__micros)) === 1,
+      `téléphone : le film écoute par le micro, sans partage (${JSON.stringify(e.faux)})`,
+    );
+    await page.waitForFunction(() => window.__visiteur.reconnu()?.source === 'lien', null, { timeout: 5e3 });
+    verifie(
+      (await page.evaluate(() => window.__visiteur.reconnu().artiste)) === 'Rick Astley',
+      'téléphone : le titre vient du lien',
+    );
+    verifie(
+      !(await page.textContent('#avis').catch(() => '')).includes('Pause or mute the other tab'),
+      "téléphone : pas d'avis d'autre onglet",
+    );
     await ctx.close();
   }
   verifie(!erreurs.length, `aucune erreur de page (${erreurs.join(' | ')})`);

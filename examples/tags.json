@@ -1,7 +1,7 @@
 {
  "clips": {
   "psyche-tache.mp4": {
-   "name": "psyche tache",
+   "name": "psychedelic stain",
    "mood": "house",
    "roles": [
     "drop"
@@ -11,7 +11,7 @@
    "nsfw": 0
   },
   "mandelbulb-feconde.mp4": {
-   "name": "mandelbulb feconde",
+   "name": "fertile mandelbulb",
    "mood": "les deux",
    "roles": [
     "drop",
@@ -32,7 +32,7 @@
    "nsfw": 0
   },
   "sbeul.mp4": {
-   "name": "sbeul",
+   "name": "mess",
    "mood": "house",
    "roles": [
     "drop"
@@ -42,7 +42,7 @@
    "nsfw": 0
   },
   "psyche-tunnel.mp4": {
-   "name": "psyche tunnel",
+   "name": "psychedelic tunnel",
    "mood": "house",
    "roles": [
     "drop"
@@ -52,7 +52,7 @@
    "nsfw": 0
   },
   "sortie-tunnel.mp4": {
-   "name": "sortie tunnel",
+   "name": "tunnel exit",
    "mood": "house",
    "roles": [
     "drop"
@@ -62,7 +62,7 @@
    "nsfw": 0
   },
   "intro-feconde.mp4": {
-   "name": "intro feconde",
+   "name": "fertile intro",
    "mood": "house",
    "roles": [
     "drop"
@@ -72,7 +72,7 @@
    "nsfw": 0
   },
   "hal-feconde-i.mp4": {
-   "name": "Hal feconde I",
+   "name": "Hal fertile I",
    "mood": "les deux",
    "roles": [
     "drop",

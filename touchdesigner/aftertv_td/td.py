@@ -1,7 +1,9 @@
+import os
 import time
 import numpy as np
-from . import briques, manifeste
-REGLAGES = {'kick': {}, 'grille': {'Bpm': 128.0, 'Phrase': 16}, 'sections': {'Source': 'son', 'Gravelineaire': False}, 'oreille': {'Fine': True, 'Kick': 'son'}, 'montage': {'Loops': '', 'Dossierloops': '', 'Mood': 'tout', 'Oreille': ''}}
+from . import bibliotheque, briques, english, manifeste
+REGLAGES = {'kick': {}, 'grille': {'Bpm': 128.0, 'Phrase': 16}, 'sections': {'Source': 'sound', 'Linearbass': False}, 'oreille': {'Fine': True, 'Kick': 'sound'}, 'montage': {'Loops': '', 'Loopsfolder': '', 'Mood': 'all', 'Ear': ''}}
+MENUS = {'sound': 'son', 'channels': 'canaux', 'channel': 'canal', 'all': 'tout'}
 
 def _par(comp, nom, defaut):
     p = getattr(getattr(comp, 'par', None), nom, None)
@@ -34,13 +36,13 @@ def fabrique(nom: str, sr: int, r: dict, trouver=None):
     if nom == 'grille':
         return briques.Grille(sr, bpm=r['Bpm'] or 128.0, mesures_par_phrase=int(r['Phrase'] or 16))
     if nom == 'sections':
-        return briques.Sections(sr, source=r['Source'], grave_lineaire=bool(r['Gravelineaire']))
+        return briques.Sections(sr, source=MENUS.get(r['Source'], r['Source']), grave_lineaire=bool(r['Linearbass']))
     if nom == 'oreille':
-        return briques.oreille(sr, fine=bool(r['Fine']), kick=r['Kick'])
+        return briques.oreille(sr, fine=bool(r['Fine']), kick=MENUS.get(r['Kick'], r['Kick']))
     if nom == 'montage':
         if not r['Loops']:
             return None
-        return briques.Montage(manifeste.charge(r['Loops'], r['Dossierloops'] or None), mood=r['Mood'])
+        return briques.Montage(manifeste.charge(r['Loops'], r['Loopsfolder'] or None), mood=MENUS.get(r['Mood'], r['Mood']))
     raise ValueError(f'brique inconnue : {nom}')
 
 class Etat:
@@ -60,8 +62,9 @@ def _entrees(chop, etat: Etat) -> briques.Entrees:
     for i, c in enumerate(chop.chans()):
         n, fin = briques.fronts(etat.dernieres.get(c.name), tableau[i])
         etat.dernieres[c.name] = fin
-        valeurs[c.name] = fin
-        evenements[c.name] = n
+        nom = english.channel_fr(c.name)
+        valeurs[nom] = fin
+        evenements[nom] = n
     return briques.Entrees(valeurs, evenements)
 
 def _ecrit_table(dat, lignes) -> None:
@@ -73,7 +76,7 @@ def _ecrit_table(dat, lignes) -> None:
 
 def cuisson(scriptOp, nom: str | None=None, trouver=None) -> dict:
     comp = scriptOp.parent()
-    nom = nom or _par(comp, 'Brique', '')
+    nom = nom or english.brick_fr(_par(comp, 'Brick', ''))
     entrees_op = list(scriptOp.inputs)
     son = entrees_op[0] if entrees_op else None
     controle = entrees_op[1] if len(entrees_op) > 1 else None
@@ -102,7 +105,7 @@ def cuisson(scriptOp, nom: str | None=None, trouver=None) -> dict:
         if b is None:
             sortie = {}
         elif nom == 'montage':
-            sortie = b.cuit(t, None, entrees, oreille=_oreille_de(comp, r['Oreille'], trouver))
+            sortie = b.cuit(t, None, entrees, oreille=_oreille_de(comp, r['Ear'], trouver))
         else:
             sortie = b.cuit(t, audio, entrees)
         etat.sortie = sortie
@@ -113,11 +116,11 @@ def cuisson(scriptOp, nom: str | None=None, trouver=None) -> dict:
         pass
     scriptOp.numSamples = 1
     for canal in b.canaux if b is not None else ():
-        scriptOp.appendChan(canal)[0] = float(sortie.get(canal, 0.0))
+        scriptOp.appendChan(english.channel(canal))[0] = float(sortie.get(canal, 0.0))
     if b is not None:
-        _ecrit_table(comp.op('textes'), sorted(b.textes.items()))
+        _ecrit_table(comp.op('texts'), english.texts(b.textes.items()))
         if nom == 'montage':
-            _ecrit_table(comp.op('couches'), [['couche', 'fichier', 'nom', 'depart']] + b.table)
+            _ecrit_table(comp.op('layers'), [['layer', 'file', 'name', 'start']] + b.table)
     return sortie
 
 def _oreille_de(comp, chemin: str, trouver=None):
@@ -125,10 +128,51 @@ def _oreille_de(comp, chemin: str, trouver=None):
         return None
     try:
         cible = (trouver or comp.op)(chemin)
-        e = ETATS.get(cible.op('brique').path)
+        e = ETATS.get(cible.op('brick').path)
         return e.brique if e is not None and e.nom == 'oreille' else None
     except Exception:
         return None
 
 def refaire(scriptOp) -> None:
     scriptOp.storage['refaire'] = True
+LOTS: dict = {}
+
+def dossier_library(comp) -> str:
+    d = _par(comp, 'Folder', '')
+    if d:
+        return d
+    try:
+        import td as _td
+        return os.path.join(_td.project.folder, 'aftertv_loops')
+    except Exception:
+        return os.path.abspath('aftertv_loops')
+
+def library_lance(comp) -> 'bibliotheque.Telechargement | None':
+    lot = LOTS.get(comp.path)
+    if lot is not None and (not lot.fini):
+        return lot
+    lot = bibliotheque.Telechargement(dossier_library(comp), nombre=int(_par(comp, 'Count', 12)), mood=MENUS.get(_par(comp, 'Mood', 'all'), 'tout'), recherche=_par(comp, 'Search', ''), graine=int(_par(comp, 'Seed', 0)))
+    LOTS[comp.path] = lot
+    return lot.lance()
+
+def library_image(comp, trouver=None) -> dict | None:
+    lot = LOTS.get(comp.path)
+    if lot is None:
+        return None
+    e = lot.etat()
+    vu = getattr(lot, '_vu', None)
+    if vu == (e['message'], e['fini'], [l[2] for l in e['lignes']]):
+        return e
+    lot._vu = (e['message'], e['fini'], [l[2] for l in e['lignes']])
+    _ecrit_table(comp.op('loops'), [['id', 'name', 'status']] + e['lignes'])
+    _ecrit_table(comp.op('texts'), [['status', e['message']]])
+    if e['fini'] and e['manifeste']:
+        comp.par.Manifest = e['manifeste']
+        cible = _par(comp, 'Montage', '')
+        if cible:
+            try:
+                m = (trouver or comp.op)(cible)
+                m.op('brick').storage['refaire'] = True
+            except Exception:
+                pass
+    return e

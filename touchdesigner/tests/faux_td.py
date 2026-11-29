@@ -149,6 +149,6 @@ class Table(OP):
 def noms_td():
     racine = OP('root', '')
     projet = racine.create('containerCOMP', 'project1')
-    noms = {n: n for n in ('baseCOMP', 'inCHOP', 'outCHOP', 'textDAT', 'executeDAT', 'parameterexecuteDAT', 'audiodeviceinCHOP', 'moviefileinTOP', 'levelTOP', 'compositeTOP', 'nullTOP')}
+    noms = {n: n for n in ('baseCOMP', 'inCHOP', 'outCHOP', 'textDAT', 'executeDAT', 'parameterexecuteDAT', 'audiodeviceinCHOP', 'audiofileinCHOP', 'switchCHOP', 'audiodeviceoutCHOP', 'moviefileinTOP', 'levelTOP', 'compositeTOP', 'nullTOP')}
     noms.update(scriptCHOP=ScriptCHOP, tableDAT=Table, op=lambda c: projet if c == '/project1' else projet.op(c))
     return (noms, projet)

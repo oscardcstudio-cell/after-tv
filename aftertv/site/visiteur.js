@@ -408,12 +408,12 @@ function installerVisiteur(api) {
       }
     });
   }
-  function lancer(src, { n, depuis = 'panneau' } = {}) {
+  function lancer(src, { n, depuis = 'panneau', lien = false } = {}) {
     clearTimeout(relanceRadio);
     relanceRadio = null;
     if (depuis === 'panneau') retourRadio = src !== 'radio' && source === 'radio' ? radioN : null;
     if (depuis !== 'auto') erreur = null;
-    if (src !== 'tab') fermerLecteur();
+    if (src !== 'tab' && !lien) fermerLecteur();
     if (src === 'radio') {
       radioN = NUMEROS.includes(n) ? n : radioN;
       ecrireReglages({ ...lireReglages(), radio: radioN });
@@ -769,13 +769,15 @@ function installerVisiteur(api) {
     direLien('');
     montrerLecteur(l);
     chercherTitre(l);
-    if (captureEnCours()) appliquerTitreLien();
+    if (captureEnCours() || (telephone && micEnCours())) appliquerTitreLien();
+    else if (telephone) choisir('mic', { lien: true });
     else choisir('tab');
-    api.avis?.(T.lienDouble);
+    if (!telephone) api.avis?.(T.lienDouble);
     majTout();
   }
   const captureEnCours = () =>
     ecoute && !radioSeule && !direct() && (source === 'system' || source === 'tab') && !!moteur?.ecoute;
+  const micEnCours = () => ecoute && !radioSeule && !direct() && source === 'mic' && !!moteur?.ecoute;
   const lienDonneTitre = () => !!lecteur && (!!titreLien || etatLien === 'cherche');
   async function chercherTitre(l) {
     const ici = ++lienJeton;
@@ -790,7 +792,7 @@ function installerVisiteur(api) {
   }
   function appliquerTitreLien() {
     if (!lecteur) return;
-    const capte = ecoute && ['system', 'tab'].includes(source);
+    const capte = ecoute && (['system', 'tab'].includes(source) || (telephone && source === 'mic'));
     if (!titreLien) {
       if (etatLien === 'rate' && capte) titreAuto?.demarrer();
       return;
@@ -996,6 +998,7 @@ function installerVisiteur(api) {
         invitation: T.invitationSansCapture,
         principal: false,
         radios: radiosEntree(),
+        lien: boutonLien(),
         vedette: vedette(),
         micro: microEntree(),
         secondaires: [boutonVoir()],
@@ -1030,12 +1033,15 @@ function installerVisiteur(api) {
   }
   function majLien() {
     for (const b of document.querySelectorAll('[data-coller]')) {
-      const chauffe = !moteur && !moteurEchec;
-      b.disabled = !moteur;
+      const chauffe = !telephone && !moteur && !moteurEchec;
+      b.disabled = !telephone && !moteur;
       if (chauffe) b.setAttribute('aria-busy', 'true');
       else b.removeAttribute('aria-busy');
       b.closest('.lien').hidden = direct();
-      b.setAttribute('aria-pressed', String(source === 'tab'));
+      b.setAttribute(
+        'aria-pressed',
+        String(source === 'tab' || (!!lecteur && telephone && source === 'mic')),
+      );
       const t = b.querySelector('.coller-texte');
       const texte = chauffe ? T.chauffe : T.lienColler;
       if (t.textContent !== texte) t.textContent = texte;
@@ -1342,7 +1348,7 @@ function installerVisiteur(api) {
           ),
         );
         box.append(sys2, boutonLien(), ligneLecteur());
-      }
+      } else box.append(boutonLien(), ligneLecteur());
       radios.push(
         el(
           'button',

@@ -1997,6 +1997,9 @@ html.lecture #suggestion-radio p {
   #entree:has(#entree-vedette:not([hidden])) #entree-micro .coller {
     min-height: 36px;
   }
+  #entree-micro [data-entree-src='carte'] {
+    display: none;
+  }
   #entree:has(#entree-vedette:not([hidden])) #entree-radios .ou {
     display: none;
   }
@@ -2088,7 +2091,10 @@ html.lecture #suggestion-radio p {
     height: 24px;
   }
   #entree:has(#entree-vedette:not([hidden])) #entree-aide {
-    margin-top: var(--s2);
+    display: none;
+  }
+  #entree-micro [data-entree-src='carte'] {
+    display: none;
   }
   #entree:has(#entree-vedette:not([hidden])) #credit {
     margin-top: var(--s2);
