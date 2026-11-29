@@ -3634,3 +3634,53 @@ body {
     transition: none !important;
   }
 }
+.nom-morceau .gros-titre {
+  font: 300 calc(var(--t-chiffre) * 0.5) / 1.15 var(--font);
+  overflow-wrap: anywhere;
+}
+.nom-morceau .gros-titre.vide {
+  color: var(--ink-faint);
+}
+.nom-morceau .fours {
+  display: grid;
+  gap: var(--s1);
+  margin-top: var(--s3);
+}
+.nom-morceau .four {
+  display: grid;
+  grid-template-columns: minmax(0, 14ch) minmax(0, 1fr) auto;
+  gap: var(--s3);
+  font-size: var(--t-doc-meta);
+  color: var(--ink-muted);
+}
+.nom-morceau .four-nom {
+  color: var(--ink);
+}
+.nom-morceau .four.trouve .four-etat,
+.nom-morceau .four.cherche .four-etat {
+  color: var(--ink);
+}
+.nom-morceau .four-essais {
+  font-variant-numeric: tabular-nums;
+}
+.nom-morceau .styles-titre:not(:empty) {
+  margin-top: var(--s3);
+}
+.nom-morceau .d-titre,
+.voix-bloc .d-voix {
+  margin-top: var(--s3);
+}
+.voix-bloc .niveaux-voix {
+  display: grid;
+  gap: var(--s2);
+}
+.voix-bloc .niveaux-voix:not(:empty) {
+  margin-top: var(--s3);
+}
+.voix-bloc .barre .seuil {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 1px;
+  background: var(--ink-muted);
+}

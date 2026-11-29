@@ -235,6 +235,10 @@ function installerVisiteur(api) {
       out.titre = m.titre || null;
       out.artiste = m.artiste || null;
     }
+    if (m && out.titre === (m.titre || null)) {
+      out.styles_titre = Array.isArray(m.styles) ? m.styles : [];
+      out.titre_source = source === 'radio' && !estMutant(radioN) ? 'radio' : m.source || null;
+    }
     return out;
   }
   function nourrir(e) {

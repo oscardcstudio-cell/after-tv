@@ -385,6 +385,19 @@ function vue(e = {}, r = null, { tempo = null, source = null, pos = null } = {})
     colonnes: e.colonnes ?? null,
     lien: e.lien ?? null,
     styleSon: e.musique?.style_son?.style ?? null,
+    voix: ec.voix ?? null,
+    instruments: Array.isArray(ec.instruments) ? ec.instruments : [],
+    voixNiveaux: ec.voix_niveaux && typeof ec.voix_niveaux === 'object' ? ec.voix_niveaux : null,
+    recherche: e.recherche_titre ?? null,
+    morceau:
+      e.titre || e.artiste
+        ? {
+            artiste: e.artiste ?? null,
+            titre: e.titre ?? null,
+            styles: Array.isArray(e.styles_titre) ? e.styles_titre : [],
+            source: e.titre_source ?? null,
+          }
+        : null,
   };
 }
 const min = (s) => Math.round(s / 60);
@@ -2254,6 +2267,131 @@ async function demarrer() {
     Number.isFinite(hz) && hz > 0
       ? Math.max(0, Math.min(1, (Math.log10(hz) - LOG20) / (LOG20K - LOG20)))
       : null;
+  const STATUT_TITRE = {
+    attente: 'not tried yet',
+    cherche: 'searching…',
+    trouve: 'found',
+    rate: 'not found',
+    plafond: 'daily limit reached',
+    erreur: 'no answer',
+    repos: 'already tried on this track',
+    inutile: 'not needed',
+  };
+  const PAR = { audd: 'AudD', lien: 'the pasted link', radio: 'the radio' };
+  function majNomMorceau(b) {
+    const rt = v.recherche;
+    const demo = S.mode === 'rejeu' ? S.demo?.morceau : null;
+    const m =
+      v.morceau ||
+      rt?.morceau ||
+      (demo ? { artiste: demo.artiste, titre: demo.titre, styles: demo.style ? [demo.style] : [] } : null);
+    const nom = m ? [m.artiste, m.titre].filter(Boolean).join(' – ') : '';
+    const cherche = rt && (rt.shazam?.statut === 'cherche' || rt.audd?.statut === 'cherche');
+    texte(
+      b.querySelector('.gros-titre'),
+      nom || (cherche ? 'Searching…' : rt?.silence ? 'Silence, nothing to name' : 'Not named yet'),
+    );
+    b.querySelector('.gros-titre').classList.toggle('vide', !nom);
+    const fours =
+      rt && !rt.radio && rt.shazam
+        ? [
+            ['Shazam', rt.shazam],
+            ['AudD, backup', rt.audd],
+          ]
+        : [];
+    bloc(b.querySelector('.fours'), JSON.stringify(fours.map(([n, x]) => [n, x?.statut, x?.essais])), () =>
+      fours.map(([n, x]) =>
+        h(
+          'div',
+          { class: `four ${x?.statut ?? ''}` },
+          h('span', { class: 'four-nom', text: n }),
+          h('span', { class: 'four-etat', text: STATUT_TITRE[x?.statut] ?? x?.statut ?? '' }),
+          h('span', {
+            class: 'four-essais',
+            text: x?.essais ? `${x.essais} ${x.essais > 1 ? 'tries' : 'try'}` : '',
+          }),
+        ),
+      ),
+    );
+    const styles = (m?.styles || []).map((s) => styleEn(s) ?? s);
+    bloc(b.querySelector('.styles-titre'), styles.join('|'), () =>
+      styles.map((s) => h('span', { class: 'puce on', text: s })),
+    );
+    const par =
+      m &&
+      (m.source && PAR[m.source]
+        ? PAR[m.source]
+        : rt?.radio
+          ? 'the radio'
+          : rt?.morceau?.source === 'audd'
+            ? 'AudD'
+            : 'Shazam');
+    texte(
+      b.querySelector('.d-titre'),
+      demo && !v.morceau
+        ? 'This replay was recorded from a file: its track is known in advance. Live, Shazam names it from 10 seconds of sound.'
+        : rt?.radio
+          ? `The radio ${rt.radio} gives the track's name. Discogs gives its styles.`
+          : nom
+            ? `Named by ${par}.${styles.length ? ' Styles from Discogs.' : ''}`
+            : rt
+              ? "Shazam hears 10 seconds of sound: first after 8 seconds, then 12 seconds after a miss and every 30 seconds once the track is found. After two misses, AudD tries too. A Shazam title shows once the next try confirms it; AudD's shows at once."
+              : 'Shazam listens once a sound comes in.',
+    );
+  }
+  const CLASSES_VOIX = [
+    ['chant', 0.08],
+    ['parole', 0.08],
+    ['piano', 0.06],
+    ['cordes', 0.06],
+    ['guitare', 0.06],
+    ['cuivres', 0.06],
+  ];
+  const ECHELLE_VOIX = 0.4;
+  function majVoix(b) {
+    const entendu = v.ecoute && Object.keys(v.ecoute).length > 0;
+    const voix = motEn(v.voix);
+    const instr = v.instruments.map((x) => motEn(x) ?? x).filter(Boolean);
+    bloc(b.querySelector('.voix'), JSON.stringify([voix, instr, entendu]), () =>
+      entendu
+        ? [
+            h('span', { class: `puce${voix ? ' on' : ''}`, text: voix ? `voice: ${voix}` : 'no voice' }),
+            ...(instr.length
+              ? instr.map((x) => h('span', { class: 'puce on', text: x }))
+              : [h('span', { class: 'puce', text: 'no instrument heard' })]),
+          ]
+        : [h('p', { class: 'vide', text: 'Waiting for the sound.' })],
+    );
+    const n = v.voixNiveaux;
+    bloc(b.querySelector('.niveaux-voix'), n ? 'oui' : 'non', () =>
+      n
+        ? CLASSES_VOIX.map(([k, seuil]) =>
+            h(
+              'div',
+              { class: 'genre', 'data-k': k },
+              h('span', { text: motEn(k) ?? k }),
+              h(
+                'span',
+                { class: 'barre' },
+                h('i'),
+                h('span', { class: 'seuil', style: `left:${(seuil / ECHELLE_VOIX) * 100}%` }),
+              ),
+              h('span', { class: 'pc' }),
+            ),
+          )
+        : [],
+    );
+    if (n)
+      b.querySelectorAll('.niveaux-voix .genre').forEach((d) => {
+        const x = Number(n[d.dataset.k]) || 0;
+        d.querySelector('.barre i').style.transform = `scaleX(${Math.min(1, x / ECHELLE_VOIX)})`;
+        texte(d.querySelector('.pc'), x.toFixed(2));
+      });
+    texte(
+      b.querySelector('.d-voix'),
+      'Every second, the genre model also scores singing, speech and four families of instruments: piano, strings, guitar and brass. A voice or an instrument counts once it holds a few seconds above its mark, the vertical line on each bar. A voice favors faces and people on screen.',
+    );
+  }
   VUES[1] = () => {
     const el = $('#v1');
     if (!el.__fait) {
@@ -2272,8 +2410,18 @@ async function demarrer() {
             h('span', { class: 'etat-txt' }),
           ),
         ),
+        h(
+          'div',
+          { class: 'bloc nom-morceau' },
+          titreBloc('Naming the track', 'Shazam · AudD · Discogs'),
+          h('div', { class: 'gros-titre' }),
+          h('div', { class: 'fours' }),
+          h('div', { class: 'puces styles-titre' }),
+          h('p', { class: 'discret d-titre' }),
+        ),
       );
     }
+    majNomMorceau(el.querySelector('.nom-morceau'));
     const s = v.source;
     const f = v.ecoute || {};
     const bouge = (k) => (f[k] && f[k] !== 'stable' ? motEn(f[k]) : null);
@@ -2416,8 +2564,17 @@ async function demarrer() {
           h('div', { class: 'genres' }),
           h('p', { class: 'discret suit' }),
         ),
+        h(
+          'div',
+          { class: 'bloc voix-bloc' },
+          titreBloc('Voice and instruments, YAMNet', 'every second'),
+          h('div', { class: 'puces voix' }),
+          h('div', { class: 'niveaux-voix' }),
+          h('p', { class: 'discret d-voix' }),
+        ),
       );
     }
+    majVoix(el.querySelector('.voix-bloc'));
     {
       const f = v.ecoute || {};
       const sig = el.querySelector('.signal-v');
@@ -2498,7 +2655,7 @@ async function demarrer() {
           )
         : [h('p', { class: 'vide', text: 'The first verdict comes after 5 seconds of sound.' })],
     );
-    el.querySelectorAll('.genre').forEach((d, i) => {
+    el.querySelectorAll('.genres .genre').forEach((d, i) => {
       d.querySelector('.barre i').style.transform = `scaleX(${labels[i]?.share ?? 0})`;
       texte(d.querySelector('.pc'), labels[i] ? pc(labels[i].share) : '');
     });
@@ -2870,15 +3027,11 @@ async function demarrer() {
       );
     }
     const f = v.ecoute || {};
-    const voix = motEn(f.voix);
-    const instr = (f.instruments || []).map((x) => motEn(x) ?? x).filter(Boolean);
     const mots = [
       ['Brightness', motEn(f.brillance_mot)],
       ['Grain', motEn(f.grain_mot)],
       ['Space', motEn(f.espace_mot)],
       ['Dynamics', motEn(f.dynamique_mot)],
-      ['Voice', voix ?? (f.grain_mot ? 'none' : null)],
-      ['Instruments', instr.length ? instr.join(', ') : f.grain_mot ? 'none heard' : null],
     ];
     const mo = el.querySelector('.mots');
     if (!mo.__fait) {
@@ -2888,23 +3041,12 @@ async function demarrer() {
         pole('grain', 'Grain', 'smooth', 'rough'),
         pole('espace', 'Space', 'dry', 'reverberant'),
         pole('dynamique', 'Dynamics', 'squashed', 'airy'),
-        h('div', { class: 'puces voix' }),
       );
     }
     majPole(mo, 'brillance', f.brillance, mots[0][1]);
     majPole(mo, 'grain', f.grain, mots[1][1]);
     majPole(mo, 'espace', f.espace, mots[2][1]);
     majPole(mo, 'dynamique', f.dynamique, mots[3][1]);
-    bloc(mo.querySelector('.voix'), JSON.stringify(mots.slice(4)), () =>
-      f.grain_mot
-        ? [
-            h('span', { class: `puce${voix ? ' on' : ''}`, text: voix ? `voice: ${voix}` : 'no voice' }),
-            ...(instr.length
-              ? instr.map((x) => h('span', { class: 'puce on', text: x }))
-              : [h('span', { class: 'puce', text: 'no instrument heard' })]),
-          ]
-        : [],
-    );
     const props = Object.entries(f.tags_proposes || {})
       .map(([k, s]) => tagSonEn(k, s))
       .filter((x) => x.valeur);
