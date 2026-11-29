@@ -165,19 +165,18 @@ function definirEntree({
         ]
       : []),
   );
+  const micros = micro ? [micro].flat().filter(Boolean) : [];
   const zm = $('entree-micro');
-  zm.hidden = !micro;
+  zm.hidden = !micros.length;
   zm.replaceChildren(
-    ...(micro
-      ? [
-          el(
-            'button',
-            { class: 'coller micro', type: 'button', onclick: micro.action },
-            el('span', { class: 'coller-texte' }, micro.texte),
-            el('span', { class: 'meta' }, micro.note || ''),
-          ),
-        ]
-      : []),
+    ...micros.map((m) =>
+      el(
+        'button',
+        { class: 'coller micro', type: 'button', onclick: m.action, 'data-entree-src': m.src || null },
+        el('span', { class: 'coller-texte' }, m.texte),
+        el('span', { class: 'meta' }, m.note || ''),
+      ),
+    ),
   );
   const inv = $('entree-invitation');
   inv.textContent = invitation;

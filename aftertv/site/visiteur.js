@@ -917,7 +917,10 @@ function installerVisiteur(api) {
     RADIOS.map((r) => ({ ...r, derniere: r.n === radioN, action: () => quand(r.n) }));
   const radiosEntree = () => ({ libelle: T.radio, chaines: chaines(), credit: creditRadio() });
   const boutonMicro = () => ({ texte: T.micro, action: () => choisir('mic') });
-  const microEntree = () => ({ texte: T.microEntree, note: T.microNote, action: () => choisir('mic') });
+  const microEntree = () => [
+    { src: 'mic', texte: T.microEntree, note: T.microNote, action: () => choisir('mic') },
+    telephone ? null : { src: 'carte', texte: T.sCarte, note: T.sCarteNote, action: () => choisir('carte') },
+  ];
   const vedette = () => ({
     n: MUTANT.n,
     nom: MUTANT.nom,
