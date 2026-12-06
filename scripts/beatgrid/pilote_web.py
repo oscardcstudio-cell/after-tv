@@ -146,6 +146,7 @@ class Pilote:
         self.familles: list = []
         self.replis: dict = {'mood': [], 'style': [], 'tags': []}
         self.tags_voulus: list = []
+        self.nsfw_permis = False
         self.coupes_rapides = True
         self.aftertv_sejour_s = sejour_s
         self.couches = list(couches)
@@ -153,7 +154,7 @@ class Pilote:
         self._maintenant = 0.0
         self.bpm: float | None = None
         self.partie: str | None = None
-        normal, brk, susp, hyper, one_shot, masques, self.replis = viviers(self.loops, self.tags, self.mood, tags_voulus=self.tags_voulus)
+        normal, brk, susp, hyper, one_shot, masques, self.replis = viviers(self.loops, self.tags, self.mood, nsfw_permis=self.nsfw_permis, tags_voulus=self.tags_voulus)
         themes = {c: (l.get('theme') or '').lower() for c, l in self.loops.items()}
         self.live = LiveWeb(normal, self.cues, columns=None, break_pool=brk, themes=themes, suspension_pool=susp, hyper_pool=hyper, genres=themes)
         self.live.etiquettes_manifeste = {c: list(l.get('tags') or []) for c, l in self.loops.items()}
@@ -351,6 +352,11 @@ class Pilote:
             self._refaire_viviers()
         return {'tags': list(self.tags_voulus), 'replis_tags': list(self.replis['tags'])}
 
+    def set_nsfw(self, oui: bool) -> None:
+        if bool(oui) != self.nsfw_permis:
+            self.nsfw_permis = bool(oui)
+            self._refaire_viviers()
+
     def set_tags_js(self, tags) -> str:
         return json.dumps(self.set_tags(list(tags.to_py()) if hasattr(tags, 'to_py') else list(tags)), ensure_ascii=False)
 
@@ -369,7 +375,7 @@ class Pilote:
         self.apply_live()
 
     def _refaire_viviers(self) -> None:
-        *pools, self.replis = viviers(self.loops, self.tags, self.mood, self.familles, tags_voulus=self.tags_voulus)
+        *pools, self.replis = viviers(self.loops, self.tags, self.mood, self.familles, nsfw_permis=self.nsfw_permis, tags_voulus=self.tags_voulus)
         self.live.set_pools(*pools)
         self.apply_live()
 

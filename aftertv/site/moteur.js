@@ -225,6 +225,7 @@ async function creerMoteur({ config = {}, params = new URLSearchParams() } = {})
     tags: [],
     coupesRapides: true,
     declencheur: 'auto',
+    nsfw: false,
   };
   const abonnes = new Map();
   const derniers = new Map();
@@ -319,14 +320,17 @@ async function creerMoteur({ config = {}, params = new URLSearchParams() } = {})
     appliquerStyle();
     if (!reglages.coupesRapides) pilote.set_coupes_rapides(false);
     if (reglages.declencheur !== 'auto') pilote.set_declencheur(reglages.declencheur);
+    if (reglages.nsfw) pilote.set_nsfw(true);
     emettreReplis();
   }
-  function regler({ style, tags, coupesRapides, declencheur } = {}) {
+  function regler({ style, tags, coupesRapides, declencheur, nsfw } = {}) {
     if (typeof style === 'string' && style) reglages.style = style;
     if (DECLENCHEURS.includes(declencheur)) reglages.declencheur = declencheur;
     if (Array.isArray(tags)) reglages.tags = tags.filter((t) => typeof t === 'string' && t);
     if (typeof coupesRapides === 'boolean') reglages.coupesRapides = coupesRapides;
+    if (typeof nsfw === 'boolean') reglages.nsfw = nsfw;
     if (!pilote) return;
+    if (typeof nsfw === 'boolean') pilote.set_nsfw(nsfw);
     if (style !== void 0) appliquerStyle();
     if (coupesRapides !== void 0) pilote.set_coupes_rapides(reglages.coupesRapides);
     if (DECLENCHEURS.includes(declencheur)) pilote.set_declencheur(reglages.declencheur);

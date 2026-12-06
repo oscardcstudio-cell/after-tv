@@ -50,7 +50,10 @@ const T = {
   soiree: 'Party edit',
   soireeTheme: 'Party loops',
   soireeTous: 'Usual library',
-  soireeAide: 'Loops repeat or feel too intense? Usual library has no explicit images.',
+  soireeExplicite: 'Explicit images',
+  soireeMontrer: 'Show',
+  soireeCacher: 'Hide',
+  soireeAide: 'If loops feel too intense, hide explicit images; if they repeat, pick Usual library.',
   maintenant: 'Now playing',
   ecoute: 'Listening',
   surIgfm: (c) => `${c} on Intergalactic FM`,
@@ -292,6 +295,7 @@ function installerVisiteur(api) {
   let declencheurJoue = null;
   let soireeConnue = null;
   let selectionSoiree = true;
+  let expliciteSoiree = true;
   const sourceMoteur = () => !!source && !radioSeule;
   const visiteurActif = () => sourceMoteur() && !direct();
   const tapDispo = () => visiteurActif() && ecoute;
@@ -313,6 +317,7 @@ function installerVisiteur(api) {
         m.regler({
           style: styleMoteur(r.style),
           tags: tagsSoiree(soiree, selectionSoiree),
+          nsfw: !!soiree && selectionSoiree && expliciteSoiree,
           coupesRapides: coupesRapidesEffectives(r, moinsDAnimation),
           declencheur,
         });
@@ -1132,6 +1137,32 @@ function installerVisiteur(api) {
               ),
             ),
           ),
+          el(
+            'div',
+            { class: 'coupes-sur', id: 'soiree-explicite' },
+            el('span', { class: 'meta' }, T.soireeExplicite),
+            el(
+              'div',
+              { class: 'chips', role: 'radiogroup', 'aria-label': T.soireeExplicite },
+              ...[
+                [true, T.soireeMontrer],
+                [false, T.soireeCacher],
+              ].map(([v, nom]) =>
+                el(
+                  'button',
+                  {
+                    class: 'chip',
+                    type: 'button',
+                    role: 'radio',
+                    'data-explicite': String(v),
+                    'aria-checked': String(v === expliciteSoiree),
+                    onclick: () => choisirExplicite(v),
+                  },
+                  nom,
+                ),
+              ),
+            ),
+          ),
           el('p', { class: 'aide' }, T.soireeAide),
         );
         s.hidden = true;
@@ -1140,12 +1171,26 @@ function installerVisiteur(api) {
     },
     { avant: 'style' },
   );
+  function majSoiree() {
+    moteur?.regler({
+      tags: tagsSoiree(soireeConnue, selectionSoiree),
+      nsfw: !!soireeConnue && selectionSoiree && expliciteSoiree,
+    });
+    for (const b of document.querySelectorAll('[data-soiree]'))
+      b.setAttribute('aria-checked', String(b.dataset.soiree === String(selectionSoiree)));
+    for (const b of document.querySelectorAll('[data-explicite]'))
+      b.setAttribute('aria-checked', String(b.dataset.explicite === String(expliciteSoiree)));
+    const ex = document.getElementById('soiree-explicite');
+    if (ex) ex.hidden = !selectionSoiree;
+  }
   function choisirSoiree(v) {
     selectionSoiree = v;
-    moteur?.regler({ tags: tagsSoiree(soireeConnue, v) });
     if (!v && autoRougeNoir.couper()) poserRougeNoir?.(false);
-    for (const b of document.querySelectorAll('[data-soiree]'))
-      b.setAttribute('aria-checked', String(b.dataset.soiree === String(v)));
+    majSoiree();
+  }
+  function choisirExplicite(v) {
+    expliciteSoiree = v;
+    majSoiree();
   }
   SOIREE.then((s) => {
     if (!s) return;
@@ -1161,7 +1206,7 @@ function installerVisiteur(api) {
       T.invitationSansCapture = `${T.adulte} ${T.invitationSansCapture}`;
       if (api.phase() === 'entree' && !entreeEnErreur) entreeNormale();
     }
-    moteur?.regler({ tags: tagsSoiree(s, selectionSoiree) });
+    majSoiree();
   });
   api.ajouterSection(
     {
