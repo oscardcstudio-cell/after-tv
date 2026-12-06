@@ -1249,10 +1249,16 @@
       import { parametreSur, estLocalHote, adresseSure } from './adresses.js';
       import { vhsPossible } from './vhs.js';
       import { creerTrails } from './trails.js';
+      import { lireSoiree } from './soiree.js';
       const q = new URLSearchParams(location.search);
       const config = await fetch('config.json', { cache: 'no-store' })
         .then((r) => (r.ok ? r.json() : {}))
         .catch(() => ({}));
+      const soiree = await lireSoiree(q);
+      if (soiree) {
+        config.manifest = soiree.manifest;
+        if (soiree.titre) document.title = soiree.titre;
+      }
       const ADRESSES = new Set(['manifest', 'medias']);
       const reglage = (cle2, defaut) =>
         (ADRESSES.has(cle2) ? parametreSur(q, cle2, [config.medias]) : q.get(cle2)) ?? config[cle2] ?? defaut;
@@ -2033,9 +2039,9 @@
         const m = await (await fetch(base)).json();
         const loops = m.loops || [];
         for (const l of loops) if (HD_CASSEES.has(l.id)) delete l.video_hd;
-        tousLesLoops = loops;
+        tousLesLoops = soiree ? loops.filter((l) => (l.tags || []).includes(soiree.tag_tous)) : loops;
         idx = index(loops);
-        montage = new MontageSeul(loops, { mood, bpm });
+        montage = new MontageSeul(tousLesLoops, { mood, bpm });
         appliqueHd();
         fetch(url('loops_480/index.json'), { cache: 'no-store' })
           .then((r) => (r.ok ? r.json() : null))
@@ -2047,7 +2053,7 @@
         setInterval(sondeDebit, SONDE_S * 1e3);
         changeMood(mood);
         const premiere = montage.pas(Date.now()).couches['1'];
-        const l1 = premiere && loops.find((l) => l.nom === premiere.nom);
+        const l1 = premiere && tousLesLoops.find((l) => l.nom === premiere.nom);
         if (l1) document.getElementById('vignette').style.backgroundImage = `url("${url(l1.vignette)}")`;
         if (reglage('style') && suitDashboard) {
           lisStyle();

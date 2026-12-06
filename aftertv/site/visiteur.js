@@ -16,6 +16,7 @@ import { chercherTitreLien, titreOnglet } from './titre-lien.js';
 import { creerLecteur } from './lecteur.js';
 import { creerTitre } from './titre.js';
 import { creerAuto } from './vhs.js';
+import { lireSoiree, tagsSoiree, creerRougeNoir, installerRougeNoir } from './soiree.js';
 const T = {
   invitation: 'Play some music, and twelve volumes of film cut themselves to it, live.',
   invitationSansCapture: 'Pick a sound source and the film cuts itself to it, live.',
@@ -45,6 +46,11 @@ const T = {
   radioMuette: 'The radio is not answering. It tries again every 15 seconds.',
   autreSource: 'Choose another source',
   moteurEchec: 'The edit could not load, so the film does not follow the sound.',
+  adulte: 'You must be 18 or over: this edit shows explicit images.',
+  soiree: 'Party edit',
+  soireeTheme: 'Party loops',
+  soireeTous: 'Usual library',
+  soireeAide: 'Loops repeat or feel too intense? Usual library has no explicit images.',
   maintenant: 'Now playing',
   ecoute: 'Listening',
   surIgfm: (c) => `${c} on Intergalactic FM`,
@@ -133,6 +139,7 @@ async function stylesDiscogs(artiste, titre) {
   }
 }
 const PARAMS = new URLSearchParams(location.search);
+const SOIREE = lireSoiree(PARAMS);
 const SUGGESTION_DELAI_MS = Number(globalThis.__suggestionDelaiMs) || 5e3;
 const SUGGESTION_VISIBLE_MS = Number(globalThis.__suggestionVisibleMs) || 8e3;
 const CLE_SUGGESTION = 'aftertv.suggestion-radio';
@@ -283,6 +290,8 @@ function installerVisiteur(api) {
   let ongletProbable = null;
   let declencheur = 'auto';
   let declencheurJoue = null;
+  let soireeConnue = null;
+  let selectionSoiree = true;
   const sourceMoteur = () => !!source && !radioSeule;
   const visiteurActif = () => sourceMoteur() && !direct();
   const tapDispo = () => visiteurActif() && ecoute;
@@ -296,11 +305,14 @@ function installerVisiteur(api) {
     if (!moteurPromesse) {
       moteurPromesse = (async () => {
         const { creerMoteur, lireConfig } = await import('./moteur.js');
-        const m = await creerMoteur({ config: await lireConfig(), params: PARAMS });
+        const config = await lireConfig();
+        const soiree = await SOIREE;
+        if (soiree) config.manifest = soiree.manifest;
+        const m = await creerMoteur({ config, params: PARAMS });
         const r = lireReglages();
         m.regler({
           style: styleMoteur(r.style),
-          tags: [],
+          tags: tagsSoiree(soiree, selectionSoiree),
           coupesRapides: coupesRapidesEffectives(r, moinsDAnimation),
           declencheur,
         });
@@ -373,6 +385,7 @@ function installerVisiteur(api) {
         majCoupes();
       }
       vhsTemps(e, r);
+      rougeNoirTemps(e);
     });
     m.on('tempo', (t) => {
       tempo = t?.bpm || null;
@@ -1093,6 +1106,65 @@ function installerVisiteur(api) {
   );
   api.ajouterSection(
     {
+      id: 'soiree',
+      construire: () => {
+        const s = section(
+          'soiree',
+          tete(T.soiree),
+          el(
+            'div',
+            { class: 'chips', role: 'radiogroup', 'aria-label': T.soiree, id: 'soiree-choix' },
+            ...[
+              [true, T.soireeTheme],
+              [false, T.soireeTous],
+            ].map(([v, nom]) =>
+              el(
+                'button',
+                {
+                  class: 'chip',
+                  type: 'button',
+                  role: 'radio',
+                  'data-soiree': String(v),
+                  'aria-checked': String(v === selectionSoiree),
+                  onclick: () => choisirSoiree(v),
+                },
+                nom,
+              ),
+            ),
+          ),
+          el('p', { class: 'aide' }, T.soireeAide),
+        );
+        s.hidden = true;
+        return s;
+      },
+    },
+    { avant: 'style' },
+  );
+  function choisirSoiree(v) {
+    selectionSoiree = v;
+    moteur?.regler({ tags: tagsSoiree(soireeConnue, v) });
+    if (!v && autoRougeNoir.couper()) poserRougeNoir?.(false);
+    for (const b of document.querySelectorAll('[data-soiree]'))
+      b.setAttribute('aria-checked', String(b.dataset.soiree === String(v)));
+  }
+  SOIREE.then((s) => {
+    if (!s) return;
+    soireeConnue = s;
+    const sec = document.querySelector('[data-section="soiree"]');
+    if (sec) {
+      sec.hidden = false;
+      api.rafraichirSections?.();
+    }
+    if (s.filtre === 'rouge-noir') poserRougeNoir = installerRougeNoir();
+    if (s.adulte) {
+      T.invitation = `${T.adulte} ${T.invitation}`;
+      T.invitationSansCapture = `${T.adulte} ${T.invitationSansCapture}`;
+      if (api.phase() === 'entree' && !entreeEnErreur) entreeNormale();
+    }
+    moteur?.regler({ tags: tagsSoiree(s, selectionSoiree) });
+  });
+  api.ajouterSection(
+    {
       id: 'source',
       construire: () =>
         section(
@@ -1618,6 +1690,14 @@ function installerVisiteur(api) {
     pv.hidden = !tv;
   }
   const autoVhs = creerAuto();
+  const autoRougeNoir = creerRougeNoir();
+  let poserRougeNoir = null;
+  function rougeNoirTemps(e) {
+    if (!poserRougeNoir || !selectionSoiree) return;
+    const mode = e?.mode || (e?.in_break ? 'break' : 'drop');
+    const geste = autoRougeNoir.temps({ maintenant: Date.now(), mode });
+    if (geste) poserRougeNoir(geste === 'allumer');
+  }
   function vhsTemps(e, r) {
     if (!api.vhsAutomatique) return;
     const mode = e?.mode || (e?.in_break ? 'break' : 'drop');
