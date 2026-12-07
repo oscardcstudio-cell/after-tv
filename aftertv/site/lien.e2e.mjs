@@ -174,7 +174,7 @@ const MICRO = () => {
     return new AudioContext().createMediaStreamDestination().stream;
   };
 };
-async function nouvellePage(viewport = { width: 1280, height: 720 }, { telephone = false } = {}) {
+async function nouvellePage(viewport = { width: 1280, height: 720 }, { telephone = false, sansCapture = false } = {}) {
   const ctx = await navigateur.newContext({
     viewport,
     permissions: ['clipboard-read', 'clipboard-write'],
@@ -182,6 +182,7 @@ async function nouvellePage(viewport = { width: 1280, height: 720 }, { telephone
   });
   await ctx.addInitScript(PARTAGE);
   await ctx.addInitScript(MICRO);
+  if (sansCapture) await ctx.addInitScript(() => delete Object.getPrototypeOf(navigator).userAgentData);
   await ctx.route(/^https:\/\/www\.youtube\.com\//, (r) =>
     r.fulfill({
       status: 200,
@@ -209,7 +210,7 @@ async function nouvellePage(viewport = { width: 1280, height: 720 }, { telephone
   const page = await ctx.newPage();
   page.on('pageerror', (e) => erreurs.push(String(e)));
   await page.goto(PAGE);
-  if (telephone) await page.waitForFunction(() => !!window.__visiteur, null, { timeout: 15e3 });
+  if (telephone || sansCapture) await page.waitForFunction(() => !!window.__visiteur, null, { timeout: 15e3 });
   else await page.waitForFunction(() => window.__visiteur?.moteurPret?.(), null, { timeout: 15e3 });
   return { ctx, page };
 }
@@ -452,6 +453,26 @@ try {
     verifie(
       !(await page.textContent('#avis').catch(() => '')).includes('Pause or mute the other tab'),
       "téléphone : pas d'avis d'autre onglet",
+    );
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await nouvellePage(undefined, { sansCapture: true });
+    const bouton = page.locator('#entree-lien [data-coller]');
+    await page.waitForTimeout(3e3);
+    verifie(
+      (await bouton.isVisible()) &&
+        (await bouton.isEnabled()) &&
+        (await bouton.textContent()).includes('Paste a link'),
+      'ordinateur sans capture : Paste a link actif, pas de Warming up',
+    );
+    await presse(page, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+    await bouton.click();
+    await page.waitForFunction(() => window.__visiteur.ecoute(), null, { timeout: 15e3 });
+    const e = await etat(page);
+    verifie(
+      e.source === 'mic' && !e.faux.partages.length,
+      `ordinateur sans capture : le film écoute par le micro (${JSON.stringify(e.faux)})`,
     );
     await ctx.close();
   }

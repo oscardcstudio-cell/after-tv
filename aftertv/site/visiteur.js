@@ -168,6 +168,7 @@ const mobile = navigator.userAgentData
   : /Android|Mobi/i.test(ua) || appareilApple;
 const peutCapter = !!navigator.mediaDevices?.getDisplayMedia && !!navigator.userAgentData && !mobile;
 const telephone = mobile || !navigator.mediaDevices?.getDisplayMedia;
+const lienParMicro = telephone || !peutCapter;
 const gesteRequis = appareilApple || (/Safari\//.test(ua) && !/Chrome\/|Chromium\/|Edg\//.test(ua));
 const demanderMicro = () => {
   try {
@@ -791,10 +792,10 @@ function installerVisiteur(api) {
     direLien('');
     montrerLecteur(l);
     chercherTitre(l);
-    if (captureEnCours() || (telephone && micEnCours())) appliquerTitreLien();
-    else if (telephone) choisir('mic', { lien: true });
+    if (captureEnCours() || (lienParMicro && micEnCours())) appliquerTitreLien();
+    else if (lienParMicro) choisir('mic', { lien: true });
     else choisir('tab');
-    if (!telephone) api.avis?.(T.lienDouble);
+    if (!lienParMicro) api.avis?.(T.lienDouble);
     majTout();
   }
   const captureEnCours = () =>
@@ -814,7 +815,7 @@ function installerVisiteur(api) {
   }
   function appliquerTitreLien() {
     if (!lecteur) return;
-    const capte = ecoute && (['system', 'tab'].includes(source) || (telephone && source === 'mic'));
+    const capte = ecoute && (['system', 'tab'].includes(source) || (lienParMicro && source === 'mic'));
     if (!titreLien) {
       if (etatLien === 'rate' && capte) titreAuto?.demarrer();
       return;
@@ -1055,14 +1056,14 @@ function installerVisiteur(api) {
   }
   function majLien() {
     for (const b of document.querySelectorAll('[data-coller]')) {
-      const chauffe = !telephone && !moteur && !moteurEchec;
-      b.disabled = !telephone && !moteur;
+      const chauffe = !lienParMicro && !moteur && !moteurEchec;
+      b.disabled = !lienParMicro && !moteur;
       if (chauffe) b.setAttribute('aria-busy', 'true');
       else b.removeAttribute('aria-busy');
       b.closest('.lien').hidden = direct();
       b.setAttribute(
         'aria-pressed',
-        String(source === 'tab' || (!!lecteur && telephone && source === 'mic')),
+        String(source === 'tab' || (!!lecteur && lienParMicro && source === 'mic')),
       );
       const t = b.querySelector('.coller-texte');
       const texte = chauffe ? T.chauffe : T.lienColler;
