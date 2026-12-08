@@ -101,6 +101,7 @@ function tapTient(tape, maintenant, bpmOreille = null) {
 function tempsNouveaux(temps, dernier, periode) {
   return (temps || []).filter((b) => dernier === null || b.time > dernier + periode / 2);
 }
+const CLE_MEMOIRE = 'aftertv-memoire-montage';
 const estLocal = () => ['127.0.0.1', 'localhost', '[::1]'].includes(globalThis.location?.hostname);
 async function lireConfig() {
   return fetch('config.json', { cache: 'no-store' })
@@ -282,6 +283,19 @@ async function creerMoteur({ config = {}, params = new URLSearchParams() } = {})
     ow = py.pyimport('oreille_web');
     const moodDepart = MOODS.includes(reglages.style) ? reglages.style : 'house';
     pilote = py.pyimport('pilote_web').depuis_json(manifesteTexte, moodDepart);
+    try {
+      const deja = localStorage.getItem(CLE_MEMOIRE);
+      if (deja) pilote.reprendre_json(deja);
+    } catch {}
+    const retenir = () => {
+      try {
+        localStorage.setItem(CLE_MEMOIRE, pilote.memoire_json());
+      } catch {}
+    };
+    if (globalThis.localStorage && globalThis.addEventListener) {
+      setInterval(retenir, 2e4);
+      globalThis.addEventListener('pagehide', retenir);
+    }
     pilote.demarre_seul();
     appliquer();
   }

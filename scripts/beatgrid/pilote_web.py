@@ -163,6 +163,9 @@ class Pilote:
         self.live.mask_pool = list(masques)
         self.live.seconds_by_column = {c: float(l['duree_s']) for c, l in self.loops.items() if l.get('duree_s')}
         self.live.noms_by_column = {c: l.get('nom') or '' for c, l in self.loops.items()}
+        self.live.films_by_column = {c: l['film'] for c, l in self.loops.items() if l.get('film')}
+        self._ids = {c: l.get('id') for c, l in self.loops.items() if l.get('id')}
+        self._colonnes_par_id = {i: c for c, i in self._ids.items()}
         self.live.tags_by_column = dict(self.tags)
         self.live.paires = []
         if self.live.pool:
@@ -204,6 +207,17 @@ class Pilote:
         self.journal: list = []
         self._raison = None
         self.apply_live()
+
+    def memoire_json(self) -> str:
+        return json.dumps(self.live.memoire(self._ids.get), separators=(',', ':'))
+
+    def reprendre_json(self, texte: str) -> bool:
+        try:
+            memoire = json.loads(texte)
+        except (TypeError, ValueError):
+            return False
+        self.live.reprendre_memoire(memoire, self._colonnes_par_id.get)
+        return isinstance(memoire, dict)
 
     def demarre_seul(self) -> None:
         self.set_autopilot(True)
@@ -487,7 +501,8 @@ class Pilote:
             self._solo_joue[lv.columns[0]] = ici - self._break_index
         lv.shuffle(kind)
         if kind == 'drop':
-            self._chapitre_depuis = ici
+            premier = self._chapitre_depuis is None
+            self._chapitre_depuis = ici - (live.CHAPITRE_BARS // live.PALIERS_MAX * TEMPS_PAR_MESURE if premier else 0)
             cols = lv.columns
             if garde_break is not None and len(cols) == 2 and (garde_break in lv.pool) and (garde_break not in cols):
                 cols[1] = garde_break

@@ -128,9 +128,14 @@ def ajoute_tons(manifeste: dict | None, tags_path: str | None=None) -> dict | No
         ton = ((tag or {}).get('visuel') or {}).get('ton') or {}
         if isinstance(tag.get('column'), int) and isinstance(ton.get('lum'), (int, float)) and isinstance(ton.get('contraste'), (int, float)):
             tons[tag['column']] = [round(ton['lum'], 3), round(ton['contraste'], 3)]
+    sys.path.insert(0, os.path.join(REPO, 'scripts', 'beatgrid'))
+    from live import film_de
+    films = {tag['column']: film_de(tag.get('name'), chemin) for chemin, tag in clips.items() if isinstance((tag or {}).get('column'), int)}
     for loop in manifeste.get('loops', []):
         if loop.get('colonne') in tons:
             loop['ton'] = tons[loop['colonne']]
+        if films.get(loop.get('colonne')):
+            loop['film'] = films[loop['colonne']]
     return manifeste
 
 def lis_manifeste(medias: str | None, ouvrir=urllib.request.urlopen) -> dict | None:

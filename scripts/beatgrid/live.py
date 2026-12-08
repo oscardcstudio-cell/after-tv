@@ -264,7 +264,8 @@ class LiveMode:
         self.superposition = False
         self.superposition_auto = True
         self.genres = dict(genres or {})
-        self.palier_vise = PALIER_HUMAIN
+        self.palier_vise = PALIER_DEFAUT
+        self._drops_vus = 0
         self.chapitres_auto = True
         self.protegee: int | None = None
         self._break_cue = 0
@@ -299,6 +300,7 @@ class LiveMode:
         self._debut_live = None
         self.paths_by_column: dict[int, str] = {}
         self.noms_by_column: dict[int, str] = {}
+        self.films_by_column: dict[int, str] = {}
         self._hyper_sans_dm = 0
         self._sans_dm = DM_TOUS
         self._vues: dict[int, int] = {}
@@ -458,6 +460,23 @@ class LiveMode:
     def charger_vues(self, par_chemin: dict[str, int]) -> None:
         colonnes = {p: c for c, p in self.paths_by_column.items()}
         self._vues = {colonnes[p]: n for p, n in par_chemin.items() if p in colonnes}
+
+    def memoire(self, cle_de) -> dict:
+        cles = {c: cle_de(c) for c in set(self._vues) | set(self._ecran_s) | {c for vus in self._vus.values() for c in vus}}
+        return {'vues': {cles[c]: n for c, n in self._vues.items() if cles.get(c)}, 'ecran_s': {cles[c]: round(s, 1) for c, s in self._ecran_s.items() if cles.get(c)}, 'vus': {k: [cles[c] for c in vus if cles.get(c)] for k, vus in self._vus.items()}}
+
+    def reprendre_memoire(self, memoire: dict, colonne_de) -> None:
+        if not isinstance(memoire, dict):
+            return
+
+        def _cols(d):
+            return {colonne_de(k): v for k, v in (d or {}).items() if colonne_de(k) is not None and isinstance(v, (int, float))}
+        self._vues.update({c: int(n) for c, n in _cols(memoire.get('vues')).items()})
+        self._ecran_s.update({c: float(s) for c, s in _cols(memoire.get('ecran_s')).items()})
+        for kind, cles in (memoire.get('vus') or {}).items():
+            if isinstance(cles, list):
+                cols = [colonne_de(k) for k in cles]
+                self._vus[kind] = [c for c in cols if c is not None]
 
     def _enter_break(self, kind: str='break') -> None:
         if not self._solo_pool(kind):
@@ -679,6 +698,8 @@ class LiveMode:
             self._break_cue = 0
 
     def palier(self, column: int) -> int:
+        if 'sujet:visage' in self.etiquettes(column):
+            return PALIER_HUMAIN
         return PALIERS.get(self.genres.get(column), PALIER_DEFAUT)
 
     def humain_a_l_ecran(self) -> bool:
@@ -697,6 +718,7 @@ class LiveMode:
         if self.dominante and len(self.columns) == 1:
             return None
         slot = len(self.columns) - 1 if self.columns[0] == self.protegee or self.dominante else 0
+        humains = self._moins_montrees(self._sous_plafond(humains))
         mini = min((self._vues.get(c, 0) for c in humains))
         pick = random.choice([c for c in humains if self._vues.get(c, 0) == mini])
         vus.append(pick)
@@ -723,6 +745,9 @@ class LiveMode:
 
     def poser_humains_au_drop(self) -> None:
         if not self.chapitres_auto:
+            return
+        self._drops_vus += 1
+        if self._drops_vus == 1:
             return
         self.palier_vise = PALIER_HUMAIN
         if random.random() < CHANCE_HUMAIN_DROP:
@@ -949,9 +974,9 @@ class LiveMode:
         return [c for c in candidats if self._ecran_s.get(c, 0.0) <= mini + ECART_ECRAN_S]
 
     def film(self, c) -> str | None:
-        cle = (id(self.paths_by_column), id(self.noms_by_column), len(self.paths_by_column), len(self.noms_by_column))
+        cle = (id(self.paths_by_column), id(self.noms_by_column), id(self.films_by_column), len(self.paths_by_column), len(self.noms_by_column), len(self.films_by_column))
         if self._films_cache is None or self._films_cache[0] != cle:
-            films = {k: film_de(self.noms_by_column.get(k), self.paths_by_column.get(k)) for k in set(self.paths_by_column) | set(self.noms_by_column)}
+            films = {k: self.films_by_column.get(k) or film_de(self.noms_by_column.get(k), self.paths_by_column.get(k)) for k in set(self.paths_by_column) | set(self.noms_by_column) | set(self.films_by_column)}
             tailles = collections.Counter((f for f in films.values() if f))
             self._films_cache = (cle, films, tailles)
         return self._films_cache[1].get(c)
