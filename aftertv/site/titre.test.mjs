@@ -5,7 +5,10 @@ import {
   lireReponse,
   prochainDelai,
   versWav,
-  TROUVE_MS,
+  SECURITE_MS,
+  SIGNAL_MS,
+  SIGNAL_MIN_MS,
+  RETENTES_MAX,
   RATE_MS,
   PAUSE_MS,
   RATES_MAX,
@@ -29,10 +32,10 @@ test('lireReponse garde artiste et titre, refuse le non trouvé', () => {
   });
 });
 test('budget : trouvé espace les essais, les échecs répétés font une pause', () => {
-  assert.equal(prochainDelai(true, 0), TROUVE_MS);
+  assert.equal(prochainDelai(true, 0), SECURITE_MS);
   assert.equal(prochainDelai(false, 1), RATE_MS);
   assert.equal(prochainDelai(false, RATES_MAX), PAUSE_MS);
-  assert.ok(36e5 / TROUVE_MS <= 150);
+  assert.ok((36e5 / SIGNAL_MIN_MS) * (2 + RETENTES_MAX) + 36e5 / SECURITE_MS <= 120);
   assert.ok((36e5 * RATES_MAX) / (RATES_MAX * RATE_MS + PAUSE_MS) <= 150);
 });
 test('les styles Discogs et les genres du relais passent avec le titre', () => {
@@ -165,11 +168,96 @@ test('un faux positif isolé ne remplace pas le titre affiché ; un nouveau titr
   tv.demarrer();
   await pas(PREMIER_MS);
   await pas(CONFIRME_MS);
-  await pas(TROUVE_MS);
+  await pas(SECURITE_MS);
   await pas(CONFIRME_MS);
-  await pas(TROUVE_MS);
+  await pas(SECURITE_MS);
   await pas(CONFIRME_MS);
   assert.deepEqual(vus, ['Bon', 'Suivant']);
   assert.ok(memeMorceau({ artiste: 'A', titre: 'B (Radio Edit)' }, { artiste: 'a', titre: 'b' }));
+  tv.arreter();
+});
+function titreConfirme(t, reponses) {
+  const vus = [],
+    envois = [];
+  let horloge = 0;
+  const tv = creerTitre({
+    extrait: () => ({ pcm: new Float32Array(10), sr: 48e3 }),
+    signer: async () => ({ uri: 'x', samplems: 1e4 }),
+    maintenant: () => horloge,
+    fetcher: async (url, o) => {
+      if (o.method === 'GET') return { ok: false };
+      envois.push(url);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ trouve: true, artiste: 'A', titre: reponses.shift() ?? 'Z' }),
+      };
+    },
+    quand: (m) => vus.push(m && m.titre),
+  });
+  const pas = async (ms) => {
+    horloge += ms;
+    t.mock.timers.tick(ms);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    await new Promise((r) => setImmediate(r));
+  };
+  return { tv, vus, envois, pas };
+}
+test('V110 : un titre confirmé n’est plus cherché toutes les 30 s, la sécurité repart à 2 min', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { tv, vus, envois, pas } = titreConfirme(t, ['Bon', 'Bon', 'Bon', 'Bon']);
+  tv.demarrer();
+  await pas(PREMIER_MS);
+  await pas(CONFIRME_MS);
+  assert.deepEqual(vus, ['Bon']);
+  assert.equal(envois.length, 2);
+  await pas(3e4);
+  await pas(6e4);
+  assert.equal(envois.length, 2);
+  assert.equal(tv.etat().cause.code, 'securite');
+  await pas(SECURITE_MS - 9e4 + 1);
+  assert.equal(envois.length, 3);
+  tv.arreter();
+});
+test('V110 : un signal de l’oreille lance un essai, le nouveau titre passe après confirmation', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { tv, vus, envois, pas } = titreConfirme(t, ['Bon', 'Bon', 'Nouveau', 'Nouveau']);
+  tv.demarrer();
+  await pas(PREMIER_MS);
+  await pas(CONFIRME_MS);
+  assert.equal(tv.signalerChangement('mix ended'), true);
+  assert.deepEqual(tv.etat().cause, { code: 'changement', detail: 'mix ended' });
+  await pas(SIGNAL_MS);
+  assert.equal(envois.length, 3);
+  await pas(CONFIRME_MS);
+  assert.deepEqual(vus, ['Bon', 'Nouveau']);
+  tv.arreter();
+});
+test('V110 : l’ancien titre encore dans l’extrait : un réessai, puis la sécurité', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { tv, envois, pas } = titreConfirme(t, ['Bon', 'Bon', 'Bon', 'Bon', 'Bon', 'Bon']);
+  tv.demarrer();
+  await pas(PREMIER_MS);
+  await pas(CONFIRME_MS);
+  tv.signalerChangement('silence');
+  await pas(SIGNAL_MS);
+  assert.equal(tv.etat().cause.code, 'reessai');
+  await pas(RATE_MS);
+  assert.equal(envois.length, 4);
+  assert.equal(tv.etat().cause.code, 'securite');
+  tv.arreter();
+});
+test('V110 : deux signaux rapprochés ne font qu’un essai ; sans écoute, rien', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { tv, envois, pas } = titreConfirme(t, ['Bon', 'Bon', 'Bon', 'Bon', 'Bon', 'Bon']);
+  assert.equal(tv.signalerChangement('x'), false);
+  tv.demarrer();
+  await pas(PREMIER_MS);
+  await pas(CONFIRME_MS);
+  assert.equal(tv.signalerChangement('a'), true);
+  await pas(SIGNAL_MS);
+  await pas(RATE_MS);
+  assert.equal(tv.signalerChangement('b'), false);
+  assert.equal(envois.length, 4);
   tv.arreter();
 });

@@ -366,6 +366,7 @@ function installerVisiteur(api) {
         majReconnaissance();
       },
     });
+    m.on('changement', (c) => titreAuto.signalerChangement(c?.indices?.cause ?? null));
     m.on('capture', ({ label }) => {
       ongletProbable = titreOnglet(label, document.title);
     });

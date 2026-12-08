@@ -26,6 +26,7 @@ const MODULES_PY = [
   'densite.py',
   'voix_instruments.py',
   'instruments_son.py',
+  'changement_morceau.py',
 ];
 const MODULES_AFTERTV = ['reconnait.py'];
 const HOP = 256,
@@ -758,6 +759,15 @@ async function creerMoteur({ config = {}, params = new URLSearchParams() } = {})
         index: b.index,
         pos: down.posInBar(b.index),
       });
+      const ch = r.ecoute?.change ?? null;
+      if (ch !== null && ch !== rt.dernierChange) {
+        rt.dernierChange = ch;
+        emettre('changement', {
+          rang: ch,
+          pourquoi: r.ecoute.pourquoi ?? null,
+          indices: r.ecoute.indices ?? null,
+        });
+      }
     }
   }
   const maintenant = () => rt.ctx.currentTime - (rt.ctx.outputLatency || 0);

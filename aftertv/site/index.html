@@ -2577,6 +2577,21 @@
             : lib('aucunEtat');
         if (v.age.textContent !== age) v.age.textContent = age;
       }
+      const CAUSE_TITRE = {
+        premier: 'premier essai',
+        confirmation: 'confirmation par un 2e extrait',
+        echec: 'nouvel essai après un raté',
+        reessai: "l'ancien titre peut rester dans l'extrait : un réessai",
+        securite: 'essai de sécurité (2 min)',
+        silence: 'attend du son',
+        changement: 'autre morceau entendu',
+      };
+      const MOT_CHANGEMENT = {
+        mix: 'mix terminé',
+        silence: 'silence puis retour du son',
+        tempo: 'tempo changé',
+        tonalite: 'tonalité changée',
+      };
       const STATUT_TITRE = {
         attente: 'pas encore essayé',
         cherche: 'cherche…',
@@ -2614,6 +2629,20 @@
           rt.prochain && rt.shazam.statut !== 'cherche' && rt.audd.statut !== 'cherche'
             ? ` · prochain essai dans ${Math.max(0, Math.round((rt.prochain - Date.now()) / 1e3))} s`
             : '';
+        const cause = rt.cause
+          ? ` · ${esc(CAUSE_TITRE[rt.cause.code] || rt.cause.code)}${
+              rt.cause.code === 'changement' && rt.cause.detail
+                ? ' (' +
+                  esc(
+                    String(rt.cause.detail)
+                      .split('+')
+                      .map((k) => MOT_CHANGEMENT[k] || k)
+                      .join(' + '),
+                  ) +
+                  ')'
+                : ''
+            }`
+          : '';
         const tete = rt.morceau
           ? `Titre : ${morceau(rt.morceau)} <span class="discret">· par ${rt.morceau.source === 'audd' ? 'AudD' : 'Shazam'}</span>`
           : rt.shazam.statut === 'cherche' || rt.audd.statut === 'cherche'
@@ -2623,7 +2652,7 @@
               : 'Titre : <span class="discret">pas encore trouvé</span>';
         return (
           `${tete}<div class="dbg-fours">${f('Shazam', rt.shazam)}${f('AudD (secours)', rt.audd, compte)}</div>` +
-          (prochain ? `<div class="discret">${prochain.slice(3)}</div>` : '')
+          (prochain ? `<div class="discret">${prochain.slice(3)}${cause}</div>` : '')
         );
       }
       function majVivant(e) {

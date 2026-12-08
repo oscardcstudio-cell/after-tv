@@ -47,7 +47,8 @@ function montrerTitre(t) {
       ? 'titre : en silence, rien à chercher'
       : 'titre : pas encore trouvé';
   const f = (nom, x) => `${nom} ${STATUTS[x.statut] ?? x.statut}${x.essais ? ` (${x.essais})` : ''}`;
-  p.textContent = `${tete} · ${f('Shazam', t.shazam)} · ${f('AudD', t.audd)}`;
+  const cause = t.cause ? ` · ${t.cause.code}${t.cause.detail ? ` (${t.cause.detail})` : ''}` : '';
+  p.textContent = `${tete} · ${f('Shazam', t.shazam)} · ${f('AudD', t.audd)}${cause}`;
 }
 const titre = creerTitre({
   extrait: (sec) => moteur.extrait?.(sec) || null,
@@ -56,6 +57,7 @@ const titre = creerTitre({
   suivi: montrerTitre,
 });
 window.__oreille.titre = titre;
+moteur.on('changement', (c) => titre.signalerChangement(c?.indices?.cause ?? null));
 montrerTitre(titre.etat());
 const AVEC_TITRE = ['system', 'tab', 'mic', 'file', 'url'];
 moteur.on('etat', (m) => {

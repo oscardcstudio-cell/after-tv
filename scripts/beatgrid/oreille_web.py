@@ -3,7 +3,7 @@ import kick as kick_mod
 import sections
 import structure
 ECOUTES = {}
-for _nom, _classe in (('motifs', 'Motifs'), ('matiere', 'Matiere'), ('groove', 'Groove'), ('montee_mix', 'MonteeMix'), ('instruments_son', 'InstrumentsSon')):
+for _nom, _classe in (('motifs', 'Motifs'), ('matiere', 'Matiere'), ('groove', 'Groove'), ('montee_mix', 'MonteeMix'), ('instruments_son', 'InstrumentsSon'), ('changement_morceau', 'ChangementMorceau')):
     try:
         ECOUTES[_nom] = getattr(__import__(_nom), _classe)
     except Exception:
@@ -105,7 +105,10 @@ class Oreille:
             out.update(plein=plein, plein_pourquoi=plein_pourquoi, monte=monte, monte_pourquoi=monte_pourquoi, hats=len(e['hats']))
         for module in self.ecoutes.values():
             try:
-                module.temps(e)
+                if hasattr(module, 'temps_amont'):
+                    module.temps_amont(e, out)
+                else:
+                    module.temps(e)
                 out.update(module.etat())
             except Exception:
                 pass

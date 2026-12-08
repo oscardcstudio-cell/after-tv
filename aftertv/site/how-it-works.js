@@ -576,6 +576,12 @@ const REGLES = [
     regle:
       'In a drop, when the melody is read clearly, a loop changes on every note that changes, instead of on the snare or the hi-hat. Clearly means 6 solid notes in the last 8 beats, at least two of them different: a held note is not a melody. The drop still opens on the kick, and a break keeps its breathing room. "Notes" is also an option in "Cuts on", to set it by hand.',
   },
+  {
+    n: 'V110',
+    titre: 'Search again when the track changes',
+    regle:
+      'Once a track is named and confirmed, the page stops asking Shazam every 30 seconds. It asks again when the ear hears another track begin (a mix that ends, a clean silence, a tempo or key that changes and stays changed), plus one safety check every 2 minutes in case a change slipped by. A break inside the same track does not count.',
+  },
 ];
 const NOMS_SOURCE = {
   system: 'computer sound',
@@ -2311,6 +2317,32 @@ async function demarrer() {
     inutile: 'not needed',
   };
   const PAR = { audd: 'AudD', lien: 'the pasted link', radio: 'the radio' };
+  const CAUSE_TITRE = {
+    premier: 'first try, as soon as sound comes in',
+    confirmation: 'checking the title with a second extract',
+    echec: 'trying again after a miss',
+    reessai: 'the old track may still be in the extract: one more try',
+    securite: 'safety check, in case a change slipped by',
+    silence: 'waiting for sound',
+    changement: 'new track heard',
+  };
+  const MOT_CHANGEMENT = {
+    mix: 'mix ended',
+    silence: 'silence, then sound',
+    tempo: 'tempo changed',
+    tonalite: 'key changed',
+  };
+  function causeTitre(c) {
+    if (!c) return '';
+    const mot =
+      c.code === 'changement' && c.detail
+        ? `: ${String(c.detail)
+            .split('+')
+            .map((k) => MOT_CHANGEMENT[k] ?? k)
+            .join(' + ')}`
+        : '';
+    return `Search ${c.code === 'securite' ? 'planned' : 'started'}: ${CAUSE_TITRE[c.code] ?? c.code}${mot}.`;
+  }
   function majNomMorceau(b) {
     const rt = v.recherche;
     const demo = S.mode === 'rejeu' ? S.demo?.morceau : null;
@@ -2346,6 +2378,7 @@ async function demarrer() {
         ),
       ),
     );
+    texte(b.querySelector('.cause-titre'), rt?.actif && !rt.radio ? causeTitre(rt.cause) : '');
     const styles = (m?.styles || []).map((s) => styleEn(s) ?? s);
     bloc(b.querySelector('.styles-titre'), styles.join('|'), () =>
       styles.map((s) => h('span', { class: 'puce on', text: s })),
@@ -2368,7 +2401,7 @@ async function demarrer() {
           : nom
             ? `Named by ${par}.${styles.length ? ' Styles from Discogs.' : ''}`
             : rt
-              ? "Shazam hears 10 seconds of sound: first after 8 seconds, then 12 seconds after a miss and every 30 seconds once the track is found. After two misses, AudD tries too. A Shazam title shows once the next try confirms it; AudD's shows at once."
+              ? "Shazam hears 10 seconds of sound: first after 8 seconds, then 12 seconds after a miss. Once the track is found it asks again only when the ear hears another track begin, plus a safety check every 2 minutes. After two misses, AudD tries too. A Shazam title shows once the next try confirms it; AudD's shows at once."
               : 'Shazam listens once a sound comes in.',
     );
   }
@@ -2449,6 +2482,7 @@ async function demarrer() {
           h('div', { class: 'gros-titre' }),
           h('div', { class: 'fours' }),
           h('div', { class: 'puces styles-titre' }),
+          h('p', { class: 'discret cause-titre' }),
           h('p', { class: 'discret d-titre' }),
         ),
       );
