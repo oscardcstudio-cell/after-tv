@@ -17,6 +17,7 @@ HOLD_CHANCE = 0.25
 SUPERPOSITION_BARS = (4, 8)
 SUPERPOSITION_REPOS_BARS = 16
 CHANCE_SUPERPOSITION = 0.15
+LUM_TROIS = 0.3
 VOISINAGE = 5
 CHANCE_SUIVANTE = 0.6
 CHANCE_AILLEURS = 0.2
@@ -766,6 +767,19 @@ class LiveMode:
         if random.random() >= CHANCE_SUPERPOSITION:
             return 0
         return random.choice(SUPERPOSITION_BARS)
+
+    def trois_superposables(self, colonnes) -> bool:
+        colonnes = [c for c in colonnes if c is not None]
+        if len(colonnes) < 3:
+            return False
+        compos, lums = (set(), [])
+        for c in colonnes:
+            t = self.tags_by_column.get(c) or {}
+            compos.add(t.get('compo_nom'))
+            lums.append(((t.get('visuel') or {}).get('ton') or {}).get('lum'))
+        if len(compos) != 1 or None in compos:
+            return False
+        return all((isinstance(x, (int, float)) and x <= LUM_TROIS for x in lums))
 
     def set_dominante(self, on: bool) -> None:
         self.dominante = bool(on)

@@ -70,6 +70,9 @@ def fiche(loop: dict) -> dict:
     tag = {k: loop[k] for k in ('mood', 'role', 'roles', 'intensite', 'vitesse', 'loop', 'one_shot', 'mask', 'old', 'compo_nom', 'noir', 'nsfw') if k in loop}
     if loop.get('styles'):
         tag['styles'] = {'familles': list(loop['styles'])}
+    ton = loop.get('ton')
+    if isinstance(ton, (list, tuple)) and ton:
+        tag['visuel'] = {'ton': {'lum': ton[0]}}
     pl = loop.get('plans')
     if isinstance(pl, dict) and pl.get('n'):
         coupes = [float(f) for f in pl.get('coupes') or [] if isinstance(f, (int, float))]
@@ -801,21 +804,25 @@ class Pilote:
         couches = self.couches
         haut = couches[2] if len(couches) > 2 else None
         trois_add = (self.mode_add or self._slot_masque() == 2) and n >= 3 and (haut is not None)
+        melange = (self.live.superposition or self.mode_add) and n > 1 and (not trois_add)
+        triple = melange and n >= 3 and (haut is not None) and self.live.trois_superposables([self._playing.get(c) for c in couches[:3]])
         if haut is not None:
-            fusion_haut = BLEND_MELANGE if trois_add else BLEND_NORMAL
+            fusion_haut = BLEND_MELANGE if trois_add or triple else BLEND_NORMAL
             if fusion_haut != self._fusion_haut:
                 self._fusion_haut = fusion_haut
                 self.bridge.set_blend(haut, fusion_haut)
-        melange = (self.live.superposition or self.mode_add) and n > 1 and (not trois_add)
         fusion = BLEND_MELANGE if melange else BLEND_NORMAL
         if fusion != self._fusion:
             self._fusion = fusion
             self.bridge.set_blend(self.layer_alt, fusion)
         if melange:
-            if self._shown != self.layer_alt:
-                self._shown = self.layer_alt
+            cle = ('superposition', triple)
+            if self._shown != cle:
+                self._shown = cle
                 self.bridge.set_opacity(self.layer, 1.0)
                 self.bridge.set_opacity(self.layer_alt, self.opacite)
+                if haut is not None and n >= 3:
+                    self.bridge.set_opacity(haut, self.opacite if triple else 0.0)
             return
         if trois_add:
             self.bridge.set_opacity(haut, self.opacite)
