@@ -1111,7 +1111,8 @@ html.interface #avance.fin time {
   font-size: var(--t-meta);
   color: var(--ink-muted);
 }
-.credit-radio a {
+.credit-radio a,
+#suggestion-radio .credit-mutant-suggestion a {
   color: var(--ink);
   text-underline-offset: 3px;
 }
