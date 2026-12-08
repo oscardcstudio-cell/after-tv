@@ -180,7 +180,7 @@ class Pilote:
             self.live.columns = []
             self.live.set_count(n)
         self.sequencer = sequencer.Sequencer(sequencer.Pattern('repos', 'bar', []))
-        self.outils = outils_auto.Pilote(actifs=actifs)
+        self.outils = outils_auto.Pilote(actifs=actifs, hasard=random.Random(graine) if graine is not None else None)
         self.bridge = miroir_web.Miroir(_SansResolume(), publier=lambda etat: None, nom_clip=lambda c: self.live.noms_by_column.get(c, ''), repere=lambda c, n: (lambda r: r[n - 1] if 0 < n <= len(r) else None)(self.cues.get(c) or []), infos=self.infos, horloge=lambda: self._maintenant)
         self.autopilot = False
         self.section_kind: str | None = None
@@ -808,10 +808,16 @@ class Pilote:
         if self.layer_alt == self.layer:
             return
         if len(self.live.columns) > 1:
+            restent = self.couches[:len(self.live.columns)]
+            eteinte = False
             for lay in self.couches[len(self.live.columns):]:
                 self.bridge.set_opacity(lay, 0.0)
                 if self._shown == lay:
                     self._shown = None
+                    eteinte = True
+            if eteinte:
+                porte = next((lay for lay in restent if self._playing.get(lay) in self.live.columns), restent[0])
+                self._show_layer(porte)
             return
         reste = self.live.columns[0] if self.live.columns else None
         porte = next((lay for lay, col in self._playing.items() if col == reste), self.layer)
