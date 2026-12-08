@@ -107,6 +107,10 @@ async function main([lien, style, mood]) {
   console.log(
     `${artiste} - ${titre} : demos/${cle}.json (${style}, ${mood}), ${neuf.length} démos dans l'index`,
   );
+  await lance('node', [
+    '--test',
+    fileURLToPath(new URL('../../aftertv/site/how-it-works.test.mjs', import.meta.url)),
+  ]);
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main(process.argv.slice(2));
 export { ajouteALIndex, artisteTitre, cleDe, moodDe };

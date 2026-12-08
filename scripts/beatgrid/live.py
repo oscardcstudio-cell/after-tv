@@ -117,7 +117,7 @@ def accorde_au_mood(tag, mood) -> bool:
         pose = ((tag or {}).get('styles') or {}).get('humeur') or pose
     return pose in (None, '', MOOD_PARTOUT, mood)
 SEUIL_FAMILLE = 8
-HUMEUR_FAMILLE = {'house': 'house', 'disco, funk, soul': 'house', 'hip hop, rap': 'house', 'pop, rock, psyché': 'house', 'techno': 'techno', 'trance, hard dance': 'techno', 'breaks, drum and bass': 'techno', 'hard techno, industriel': 'techno', 'acid': 'techno', 'dub techno, deep': 'techno', 'melodic techno': 'techno', 'tech house, minimal': 'house', 'electro, synth': 'house', 'ambiant, expérimental': 'house'}
+HUMEUR_FAMILLE = {'house': 'house', 'disco, funk, soul': 'house', 'hip hop, rap': 'house', 'pop, rock, psyché': 'house', 'techno': 'techno', 'trance, hard dance': 'techno', 'breaks, drum and bass': 'techno', 'hard techno, industriel': 'techno', 'acid': 'techno', 'dub techno, deep': 'house', 'melodic techno': 'house', 'tech house, minimal': 'house', 'electro, synth': 'house', 'ambiant, expérimental': 'house'}
 VITESSE_FAMILLE = {'ambiant, expérimental': 'lent'}
 
 def mood_des_familles(familles) -> str | None:

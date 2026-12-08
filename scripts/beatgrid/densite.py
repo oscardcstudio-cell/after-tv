@@ -11,6 +11,10 @@ MONTE_FACTEUR = 1.5
 MONTE_ECART = 4
 ROULEMENT_FACTEUR = 2.0
 ROULEMENT_MIN = 6
+ENTREE_AVANT = 4 * TEMPS_PAR_MESURE
+ENTREE_AVANT_MAX = 1
+ENTREE_MIN = {'kicks': 3, 'charlestons': 4, 'caisses': 2, 'notes': 4}
+ENTREE_REFERENCE_MIN = 8 * TEMPS_PAR_MESURE
 
 class Densite:
 
@@ -65,6 +69,20 @@ class Densite:
         if hc >= MONTE_FACTEUR * hc_avant and hc - hc_avant >= MONTE_ECART:
             return (True, f'charleston et caisse claire montent : {hc} coups sur la mesure pour {hc_avant:.0f} avant')
         return (False, f'charleston et caisse claire : {hc} sur la mesure, {hc_avant:.0f} avant')
+
+    def entree(self) -> tuple:
+        n = TEMPS_PAR_MESURE
+        if len(self._temps) < max(ENTREE_REFERENCE_MIN, n + ENTREE_AVANT) or not any(self._totaux()):
+            return (None, '')
+        lignes = list(self._temps)
+        derniere, avant = (lignes[-n:], lignes[-n - ENTREE_AVANT:-n])
+        noms = {'kicks': 'le kick', 'charlestons': 'le charleston', 'caisses': 'la caisse claire', 'notes': 'les notes'}
+        for k, cle in enumerate(('kicks', 'charlestons', 'caisses', 'notes')):
+            maintenant = sum((x[k + 1] for x in derniere))
+            auparavant = sum((x[k + 1] for x in avant))
+            if auparavant <= ENTREE_AVANT_MAX and maintenant >= ENTREE_MIN[cle]:
+                return (cle, f'{noms[cle]} entre ({maintenant} coups, {auparavant} avant)')
+        return (None, '')
 
     def _detail(self, n: int) -> str:
         lignes = list(self._temps)[-n:]

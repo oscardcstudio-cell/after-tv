@@ -8,6 +8,8 @@ import outils_auto
 import sequencer
 BLEND_MELANGE = '50 Add'
 BLEND_NORMAL = 'Alpha'
+SUPERPOSITION_ENTREE_BARS = 4
+SUPERPOSITION_ENTREE_REPOS_BARS = 8
 LECTURES_MAX = 3
 SEJOUR_MAX_S = 60.0
 REPETITIONS_MAX = 4
@@ -17,6 +19,10 @@ SEJOUR_SATELLITES_MESURES = 2
 SEJOUR_SATELLITES_MAX_MESURES = 4
 SEJOUR_MAX_MESURES = 32
 SEJOUR_AFTERTV_MESURES = 2
+FAMILLE_AMBIANT = 'ambiant, expérimental'
+AMBIANT_SEJOUR_MESURES = 8
+AMBIANT_ALTERNANCE_MESURES = 4
+AMBIANT_FONDU_MESURES = 1
 RETOURS_AVANT_RENOUVELLEMENT = 3
 FAUX_BREAK_MESURES = 2
 DEUX_ECRANS_APRES_BARS = 16
@@ -122,9 +128,7 @@ def viviers(loops: dict, tags: dict, mood: str, familles=None, nsfw_permis: bool
                 replis['mood'].append(nom)
         if not repli:
             return colonnes
-        gardees, r = live.au_style(colonnes, tags, familles)
-        if r:
-            replis['style'].append(nom)
+        gardees = colonnes
         if voulus:
             portent = [c for c in gardees if all((t in (loops[c].get('tags') or []) for t in voulus))]
             if len(portent) >= seuil_tags:
@@ -258,6 +262,8 @@ class Pilote:
             self.live.next_break_nearby()
             self.apply_live()
         coups = {'hihat': 2, 'snare': 1 if beat.beat in (2, 4) else 0, 'notes': 0}.get(self.live.trigger, 1)
+        if self.ambiant():
+            coups = 1 if beat.beat == 1 and (beat.bar - 1) % AMBIANT_ALTERNANCE_MESURES == 0 else 0
         for _ in range(coups):
             step = self.sequencer.on_pulse(self.live.trigger)
             if step is not None:
@@ -265,7 +271,9 @@ class Pilote:
         return self.etat()
 
     def etat(self) -> dict:
-        return self.bridge.etat()
+        e = self.bridge.etat()
+        e['fondu_s'] = round(self._mesures_s(AMBIANT_FONDU_MESURES), 2) if self.ambiant() else 0
+        return e
 
     def temps_js(self, t, kick, lecture=None, partie=None, bpm=None, rang=None) -> str:
         return json.dumps(self.temps(float(t), bool(kick), lecture or None, partie or None, float(bpm) if bpm else None, int(rang) if rang is not None else None), ensure_ascii=False)
@@ -273,6 +281,7 @@ class Pilote:
     def reagir(self, r: dict) -> list:
         rang = r.get('rang')
         self._ecoute = r.get('ecoute') or {}
+        self._ecoute_rang = rang
         self._moment = r.get('moment')
         niveaux = [v for v in (r.get('medium'), r.get('aigu')) if v is not None]
         if niveaux and max(niveaux) > SON_DB:
@@ -405,6 +414,11 @@ class Pilote:
 
     def _refaire_viviers(self) -> None:
         *pools, self.replis = viviers(self.loops, self.tags, self.mood, self.familles, nsfw_permis=self.nsfw_permis, tags_voulus=self.tags_voulus)
+        familles = live.familles_du_mood(self.familles, self.mood)
+        accent = live.accent(pools[0], self.tags, familles)
+        if familles and (not accent):
+            self.replis['style'].append('montage')
+        self.live.accent = set(accent)
         self.live.set_pools(*pools)
         self.apply_live()
 
@@ -545,8 +559,13 @@ class Pilote:
     def _mesures_s(self, n: float) -> float:
         return n * TEMPS_PAR_MESURE * self._periode()
 
+    def ambiant(self) -> bool:
+        return FAMILLE_AMBIANT in (self.familles or [])
+
     def _sejour_tv_s(self) -> float:
-        return self.aftertv_sejour_s or self._mesures_s(SEJOUR_AFTERTV_MESURES)
+        if self.aftertv_sejour_s:
+            return self.aftertv_sejour_s
+        return self._mesures_s(AMBIANT_SEJOUR_MESURES if self.ambiant() else SEJOUR_AFTERTV_MESURES)
 
     def _sejour_max_s(self) -> float:
         return self._mesures_s(SEJOUR_MAX_MESURES)
@@ -567,6 +586,10 @@ class Pilote:
     def _sejour_satellites(self) -> float:
         court, long_ = (SEJOUR_SATELLITES_MESURES, SEJOUR_SATELLITES_MAX_MESURES)
         moment = getattr(self, '_moment', None)
+        if self.ambiant():
+            sejour = self._mesures_s(AMBIANT_SEJOUR_MESURES)
+            self.sejour_satellites = {'s': round(sejour, 1), 'mesures': AMBIANT_SEJOUR_MESURES, 'pourquoi': 'ambient'}
+            return sejour
         if self.live.solo_kind == 'hyper' or self.partie == 'montee' or moment in ('relance', 'plein', 'montée'):
             raison, mesures = (moment or self.partie or 'hyper', court)
         elif moment == 'allégé' or self.partie in ('couplet', 'intro'):
@@ -634,19 +657,30 @@ class Pilote:
             self._fire(step)
 
     def _phase_superposition(self, beat) -> None:
-        if beat.index < self._superposition_fin:
+        e = getattr(self, '_ecoute', None) or {}
+        rang = getattr(self, '_ecoute_rang', None)
+        entree = e.get('entree') if rang is not None and rang != getattr(self, '_entree_vue', None) else None
+        if entree:
+            self._entree_vue = rang
+        if self.live.superposition and beat.index < self._superposition_fin:
             return
         if self.live.superposition:
             self.live.superposition = False
             self._shown = None
-            self._superposition_fin = beat.index + live.SUPERPOSITION_REPOS_BARS * TEMPS_PAR_MESURE
+            self._superposition_fin = beat.index + SUPERPOSITION_ENTREE_REPOS_BARS * TEMPS_PAR_MESURE
             return
-        mesures = self.live.duree_superposition()
-        if not mesures:
-            self._superposition_fin = beat.index + live.SUPERPOSITION_REPOS_BARS * TEMPS_PAR_MESURE
+        if not entree or beat.index < self._superposition_fin:
             return
-        self.live.superposition = True
-        self._superposition_fin = beat.index + mesures * TEMPS_PAR_MESURE
+        lv = self.live
+        if not lv.superposition_auto or lv.solo_slot is not None or lv.solo_kind is not None or lv.rafale:
+            return
+        if len(lv.columns) < 2:
+            self.set_video_count(2)
+            if len(lv.columns) < 2:
+                return
+        lv.superposition = True
+        self._superposition_fin = beat.index + SUPERPOSITION_ENTREE_BARS * TEMPS_PAR_MESURE
+        self._noter('couche', pourquoi='un son entre : une vidéo en couche', son=str(entree), detail=e.get('entree_pourquoi') or '', mesure=self._bar_count())
 
     def _phase_chapitre(self, beat) -> None:
         if not self.live.chapitres_auto or self.live.in_break or self._chapitre_depuis is None:
@@ -694,7 +728,7 @@ class Pilote:
     def _contexte(self, beat) -> 'outils_auto.Contexte':
         lv = self.live
         e = getattr(self, '_ecoute', None) or {}
-        return outils_auto.Contexte(index=beat.index, mode=lv.solo_kind or 'drop', ecrans=len(lv.columns), rafale=lv.rafale, declencheur=lv.trigger, respiration=lv.hold_max, reperes=lv.cues_on, masque=self.mode_add, dosage=self.opacite, strobe=0, plans=lv.dominante, trails=self.trails, style=self.mood, hats=e.get('hats'), tempo=self.bpm, partie=self.partie, kick_manque=self._kick_manque(beat.t), melodie=e.get('melodie_claire'), plein=e.get('plein'), plein_pourquoi=e.get('plein_pourquoi') or '', monte=e.get('monte'), monte_pourquoi=e.get('monte_pourquoi') or '', a_suspension=bool(lv.suspension_pool), a_hyper=bool(lv.hyper_pool), a_masque=bool(lv.mask_pool))
+        return outils_auto.Contexte(index=beat.index, mode=lv.solo_kind or 'drop', ecrans=len(lv.columns), rafale=lv.rafale, declencheur=lv.trigger, respiration=lv.hold_max, reperes=lv.cues_on, masque=self.mode_add, dosage=self.opacite, strobe=0, plans=lv.dominante, trails=self.trails, style=self.mood, hats=e.get('hats'), tempo=self.bpm, partie=self.partie, kick_manque=self._kick_manque(beat.t), melodie=e.get('melodie_claire'), moment=getattr(self, '_moment', None), ambiant=self.ambiant(), plein=e.get('plein'), plein_pourquoi=e.get('plein_pourquoi') or '', monte=e.get('monte'), monte_pourquoi=e.get('monte_pourquoi') or '', a_suspension=bool(lv.suspension_pool), a_hyper=bool(lv.hyper_pool), a_masque=bool(lv.mask_pool))
 
     def _kick_manque(self, t: float) -> bool | None:
         kicks = [k for k in getattr(self, '_kicks_t', []) if k <= t]
@@ -741,6 +775,13 @@ class Pilote:
         elif outil == 'reperes' and ordre.action == 'saut':
             lv.bump_cues()
             self.apply_live(garder_la_place=True)
+        elif outil == 'plans' and ordre.action == 'coupe':
+            col = lv.colonne_dominante()
+            if col is None and lv.columns:
+                col = lv.columns[0]
+            if col is not None and lv.replace_column(col):
+                self._depuis.pop(col, None)
+                self.apply_live()
         elif outil == 'plans':
             lv.set_dominante(bool(valeur))
             self.apply_live(garder_la_place=True)

@@ -26,8 +26,8 @@ const HUMEUR_FAMILLE = {
   'breaks, drum and bass': 'techno',
   'hard techno, industriel': 'techno',
   acid: 'techno',
-  'dub techno, deep': 'techno',
-  'melodic techno': 'techno',
+  'dub techno, deep': 'house',
+  'melodic techno': 'house',
 };
 const moodDesFamilles = (familles2) => (familles2 || []).map((f) => HUMEUR_FAMILLE[f]).find(Boolean) || null;
 const famillesDuMood = (familles2, mood) =>

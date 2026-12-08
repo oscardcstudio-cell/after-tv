@@ -4,6 +4,7 @@ const LAA = `https://cdn.jsdelivr.net/gh/hssnadr/live-audio-analyzer@${LAA_COMMI
 const PYODIDE = 'https://cdn.jsdelivr.net/pyodide/v0.27.7/full/';
 const MODULES_PY = [
   'kick.py',
+  'kick_libre.py',
   'sections.py',
   'structure.py',
   'oreille_web.py',

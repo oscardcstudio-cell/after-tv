@@ -40,6 +40,9 @@ RESPIRATION_DOUBLE_APRES_MESURES = 16
 CHANCE_MASQUE = 1 / 10
 DOSAGE_MASQUE = 0.7
 STROBE_CRAN = 2
+RESPIRATION_PLEIN = 1
+ECRANS_ALLEGE_MAX = 2
+HATS_NOMBREUX = 3
 NEUTRE = {'rafale': False, 'masque': False, 'dosage': 1.0, 'strobe': 0, 'reperes': True, 'plans': False, 'trails': 0.0}
 
 @dataclass
@@ -62,6 +65,8 @@ class Contexte:
     caisses: float | None = None
     partie: str | None = None
     melodie: bool | None = None
+    moment: str | None = None
+    ambiant: bool = False
     kick_manque: bool | None = None
     plein: bool | None = None
     plein_pourquoi: str = ''
@@ -108,6 +113,8 @@ class Pilote:
         self._hyper_repos: int | None = None
         self._rafale_fin: int | None = None
         self._rafale_raison = ''
+        self._moment_vu: str | None = None
+        self._relance_fin: int | None = None
         self._voulu: dict = {}
 
     def regler(self, outil: str, on: bool) -> list:
@@ -145,13 +152,19 @@ class Pilote:
             return ordres
         m = depuis // TEMPS_PAR_MESURE
         p = m % CYCLE_MESURES
+        relance = c.moment == 'relance' and self._moment_vu != 'relance' and (m >= 1)
+        self._moment_vu = c.moment
+        if relance and self.actifs['rafale']:
+            self._relance_fin = c.index + RAFALE_MESURES * TEMPS_PAR_MESURE
+            ordres.append(Ordre('plans', 'coupe', None, 'la relance : une loop neuve tombe sur le kick'))
+        en_relance = self._relance_fin is not None and c.index < self._relance_fin
         if c.plein is None:
             hyper = p == HYPER_APRES_MESURES
             raison = f"le drop tient depuis {m} mesures : {HYPER_MESURES} mesures d'hyper"
         else:
             hyper = c.plein and m >= HYPER_DROP_MIN and (self._hyper_repos is None or c.index >= self._hyper_repos)
             raison = f"{c.plein_pourquoi} : {HYPER_MESURES} mesures d'hyper"
-        if self.actifs['hyper'] and c.a_hyper and hyper and (not (c.tempo and c.tempo < HYPER_TEMPO_MIN)):
+        if self.actifs['hyper'] and c.a_hyper and hyper and (not en_relance) and (not c.ambiant) and (not (c.tempo and c.tempo < HYPER_TEMPO_MIN)):
             self._detour, self._detour_retour = ('hyper', 'drop')
             self._pose, self._pose_retour = ('hyper', 'drop')
             self._detour_fin = c.index + HYPER_MESURES * TEMPS_PAR_MESURE
@@ -170,9 +183,26 @@ class Pilote:
             en_rafale = self.actifs['rafale'] and m >= 1 and self._rafale_monte(c)
             raison_rafale = self._rafale_raison
             derniere_rafale = en_rafale and self._rafale_fin is not None and (self._rafale_fin - c.index <= TEMPS_PAR_MESURE)
-        ecrans = 3 if en_rafale else self._ecrans
+        allege = c.moment == 'allégé' and (not en_relance)
+        if c.ambiant:
+            en_rafale = derniere_rafale = en_relance = False
+            if relance:
+                ordres[:] = [o for o in ordres if not (o.outil == 'plans' and o.action == 'coupe')]
+        if allege:
+            en_rafale = derniere_rafale = False
+        elif en_relance and self.actifs['rafale']:
+            if not en_rafale:
+                derniere_rafale = False
+            en_rafale, raison_rafale = (True, 'la relance : rafale')
+        base = self._ecrans
+        pourquoi_ecrans = f'mesure {m + 1} du drop, nouveau passage de {PASSAGE_MESURES} mesures : {base} écrans' if base > 1 else f'mesure {m + 1} du drop, nouveau passage de {PASSAGE_MESURES} mesures : 1 écran'
+        if c.moment == 'plein':
+            base, pourquoi_ecrans = (3, 'le drop est plein : 3 écrans')
+        elif allege and base > ECRANS_ALLEGE_MAX:
+            base, pourquoi_ecrans = (ECRANS_ALLEGE_MAX, f"le drop s'allège : {ECRANS_ALLEGE_MAX} écrans au plus")
+        ecrans = 3 if en_rafale else base
         if self.actifs['ecrans']:
-            self._regler_ecrans(ordres, ecrans, c.ecrans, 'fin de phrase du drop : la rafale monte à 3 écrans' if en_rafale else f"mesure {m + 1} du drop, nouveau passage de {PASSAGE_MESURES} mesures : {ecrans} écran{('s' if ecrans > 1 else '')}")
+            self._regler_ecrans(ordres, ecrans, c.ecrans, ('la relance : la rafale monte à 3 écrans' if en_relance else 'fin de phrase du drop : la rafale monte à 3 écrans') if en_rafale else pourquoi_ecrans)
         elif en_rafale and (not self._voulu.get('rafale')):
             self._avant_rafale = c.ecrans
             if c.ecrans < 3:
@@ -183,7 +213,7 @@ class Pilote:
         if not self.actifs['ecrans']:
             ecrans = 3 if en_rafale else c.ecrans
         self._vouloir(ordres, 'plans', not en_rafale, c.plans, "la rafale reprend l'alternance au coup" if en_rafale else 'la loop dominante joue ses plans longs, les autres tournent autour')
-        self._vouloir(ordres, 'rafale', en_rafale, c.rafale, raison_rafale if en_rafale else "nouvelle phrase : la rafale s'arrête" if c.monte is None else "le charleston et la caisse claire ne montent plus : la rafale s'arrête")
+        self._vouloir(ordres, 'rafale', en_rafale, c.rafale, raison_rafale if en_rafale else "le drop s'allège : pas de rafale" if allege else "nouvelle phrase : la rafale s'arrête" if c.monte is None else "le charleston et la caisse claire ne montent plus : la rafale s'arrête")
         self._vouloir(ordres, 'reperes', ecrans != 1, c.reperes, "un seul écran : la loop joue d'un trait, sans saut de repère" if ecrans == 1 else 'plusieurs écrans : les sauts de repère reprennent')
         masque = self._masque and (not en_rafale) and (ecrans == 2)
         self._vouloir(ordres, 'masque', masque, c.masque, 'ce passage à deux écrans se joue en fusion « + », un masque par-dessus' if masque else "fin du passage : la fusion revient à l'alternance")
@@ -192,7 +222,13 @@ class Pilote:
         self._vouloir(ordres, 'strobe', strobe, c.strobe, 'dernière mesure de la rafale : strobe' if strobe else 'nouveau cycle : plus de strobe')
         base = RESPIRATION.get(c.style, RESPIRATION_DEFAUT)
         installe = m >= RESPIRATION_DOUBLE_APRES_MESURES
-        self._vouloir(ordres, 'respiration', base * (2 if installe else 1), c.respiration, f'style {c.style}, drop ' + (f'installé depuis {RESPIRATION_DOUBLE_APRES_MESURES} mesures' if installe else 'qui vient de tomber'))
+        respiration = base * (2 if installe else 1)
+        pourquoi = f'style {c.style}, drop installé depuis {RESPIRATION_DOUBLE_APRES_MESURES} mesures' if installe else f'style {c.style}, drop qui vient de tomber'
+        if c.moment == 'plein':
+            respiration, pourquoi = (RESPIRATION_PLEIN, "le drop est plein : l'image ne tient qu'un coup")
+        elif allege:
+            respiration, pourquoi = (respiration * 2, "le drop s'allège : l'image tient deux fois plus de coups")
+        self._vouloir(ordres, 'respiration', respiration, c.respiration, pourquoi)
         self._choisir_declencheur(c, m, ordres)
         if self.actifs['reperes'] and ecrans != 1 and (not en_rafale) and (m % PASSAGE_MESURES == PASSAGE_MESURES // 2):
             ordres.append(Ordre('reperes', 'saut', None, f'milieu du passage (mesure {m + 1} du drop) : un autre repère'))
@@ -203,6 +239,7 @@ class Pilote:
             return
         avant, self._mode = (self._mode, c.mode)
         self._mode_depuis = c.index
+        self._moment_vu = c.moment
         if c.mode in ('drop', 'break'):
             self._pose = None
         if c.mode == 'break' and avant != 'break' and (self._drop_depuis is not None):
@@ -259,14 +296,14 @@ class Pilote:
             if outil == 'rafale' and c.mode == 'break' and self.actifs['rafale']:
                 continue
             self._vouloir(ordres, outil, NEUTRE[outil], getattr(c, outil), 'le drop est fini')
-        if c.mode == 'break':
+        if c.mode == 'break' and (not c.ambiant):
             self._rafale_du_break(c, ordres)
         self._garde_fou(c, ordres)
         if c.mode == 'hyper' and self._detour == 'hyper' and (self._detour_fin is not None):
             if c.index >= self._detour_fin:
                 self._detour_fin = None
                 ordres.append(Ordre('hyper', 'rendre', self._detour_retour, "l'hyper a joué son temps : retour au " + self._detour_retour))
-        elif c.mode == 'suspension' and c.partie == 'montee' and self.actifs['hyper'] and c.a_hyper and (not self._montee_faite) and (not (c.tempo and c.tempo < HYPER_TEMPO_MIN)):
+        elif c.mode == 'suspension' and c.partie == 'montee' and self.actifs['hyper'] and c.a_hyper and (not self._montee_faite) and (not c.ambiant) and (not (c.tempo and c.tempo < HYPER_TEMPO_MIN)):
             self._montee_faite = True
             self._detour, self._detour_retour = ('hyper', c.mode)
             self._pose, self._pose_retour = ('hyper', c.mode)
@@ -330,13 +367,24 @@ class Pilote:
         if not self.actifs['rafale'] or self._mode_depuis is None:
             return
         m = (c.index - self._mode_depuis) // TEMPS_PAR_MESURE
-        if c.monte is None:
-            en = c.partie == 'montee' or (m >= RAFALE_BREAK_APRES and m % RAFALE_PHRASE_MESURES >= RAFALE_PHRASE_MESURES - RAFALE_MESURES)
-            raison = "la montée : rafale jusqu'au drop" if c.partie == 'montee' else f'fin de phrase du break (mesure {m + 1}) : la rafale monte à 3 images'
+        montee = c.partie == 'montee' or c.moment == 'montée'
+        debut_mesure = (c.index - self._mode_depuis) % TEMPS_PAR_MESURE == 0
+        if montee:
+            if debut_mesure:
+                if c.hats is not None and c.hats >= HATS_NOMBREUX:
+                    self._rafale_fin = c.index + RAFALE_MESURES * TEMPS_PAR_MESURE
+                    self._rafale_raison = f'la montée, {c.hats:g} coups de charleston par temps : rafale'
+                elif c.monte:
+                    self._rafale_fin = c.index + RAFALE_MESURES * TEMPS_PAR_MESURE
+                    self._rafale_raison = f'{c.monte_pourquoi} : rafale de la montée'
+            en = self._rafale_fin is not None and c.index < self._rafale_fin
+            raison = self._rafale_raison
+        elif c.monte is None:
+            en = m >= RAFALE_BREAK_APRES and m % RAFALE_PHRASE_MESURES >= RAFALE_PHRASE_MESURES - RAFALE_MESURES
+            raison = f'fin de phrase du break (mesure {m + 1}) : la rafale monte à 3 images'
         else:
-            debut_mesure = (c.index - self._mode_depuis) % TEMPS_PAR_MESURE == 0
-            en = c.partie == 'montee' or (self._rafale_monte(c) if debut_mesure else bool(self._voulu.get('rafale')) and self._rafale_fin is not None and (c.index < self._rafale_fin))
-            raison = "la montée : rafale jusqu'au drop" if c.partie == 'montee' else self._rafale_raison
+            en = self._rafale_monte(c) if debut_mesure else bool(self._voulu.get('rafale')) and self._rafale_fin is not None and (c.index < self._rafale_fin)
+            raison = self._rafale_raison
         if en and (not self._voulu.get('rafale')):
             if c.ecrans < 3:
                 self._avant_rafale = c.ecrans
@@ -400,6 +448,8 @@ class Pilote:
             voulu, raison = ('kick', f'{quoi} : pas de caisse claire entendue, le kick reste')
         if c.mode == 'drop' and c.melodie and (m >= kick):
             voulu, raison = ('notes', f'{quoi} : la mélodie est bien lue, les coupes suivent les notes')
+        if c.mode == 'drop' and self._relance_fin is not None and (c.index < self._relance_fin):
+            voulu, raison = ('kick', f'{quoi} : la relance, les coupes tombent sur le kick')
         self._vouloir(ordres, 'declencheur', voulu, c.declencheur, raison)
 
     def _vouloir(self, ordres: list, outil: str, voulu, actuel, pourquoi: str) -> None:

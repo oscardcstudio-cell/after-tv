@@ -25,6 +25,8 @@ import {
   motEn,
   nomSource,
   REGLES,
+  FAMILLES,
+  reglesDeLaFamille,
   DEMOS,
   ordreDemos,
   titreDemo,
@@ -415,4 +417,41 @@ test('mélodie : une ligne par note, la plus aiguë en haut, les notes répété
   assert.deepEqual(l.find((x) => x.note === 'G').traits, [[6, 3]]);
   assert.deepEqual(lignesMelodie('· · · ·'), []);
   assert.deepEqual(lignesMelodie(null), []);
+});
+const CODEX = new URL('../../docs/CODEX-VJ.md', import.meta.url);
+test(
+  'étape 11 : chaque règle est dans la même famille que dans le Codex (montage ou fonctionnement)',
+  { skip: !existsSync(CODEX) && 'pas de Codex dans cet export' },
+  () => {
+    const codex = readFileSync(CODEX, 'utf8').split('## Règles repliées ou remplacées')[0];
+    const [, montage, programme] = codex.split(/^## Règles de (?:montage|fonctionnement)$/m);
+    assert.ok(montage && programme, 'le Codex a ses deux sections');
+    const nums = (txt) => new Set([...txt.matchAll(/^\| (V\d+) \|/gm)].map((m) => m[1]));
+    const M2 = nums(montage),
+      P = nums(programme);
+    assert.deepEqual(
+      FAMILLES.map((f) => f.cle),
+      ['montage', 'programme'],
+    );
+    for (const r of REGLES) {
+      const f = r.famille ?? 'montage';
+      if (M2.has(r.n) || P.has(r.n))
+        assert.equal(f, P.has(r.n) ? 'programme' : 'montage', `${r.n} : famille ${f} différente du Codex`);
+    }
+  },
+);
+test('étape 11 : chaque carte de REGLES est affichée, une seule fois', () => {
+  const vues = FAMILLES.flatMap((f) => reglesDeLaFamille(f.cle).map((r) => r.n));
+  assert.deepEqual(
+    [...vues].sort(),
+    REGLES.map((r) => r.n).sort(),
+    'une carte hors des familles affichées ne se voit nulle part',
+  );
+  assert.equal(new Set(vues).size, vues.length, 'une carte en double');
+  assert.equal(
+    reglesDeLaFamille('montage', [{ n: 'V2' }, { n: 'V10' }, { n: 'V3', famille: 'programme' }])
+      .map((r) => r.n)
+      .join(),
+    'V2,V10',
+  );
 });

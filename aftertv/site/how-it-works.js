@@ -112,9 +112,36 @@ function tagSonEn(cle, spec = {}) {
 }
 const RAISONS = [
   [
-    /^mesure (\d+) du (drop|break) \(montage (posé|rapide)\) : (la séquence s'ouvre sur le kick|les coupes tombent sur la caisse claire|fin de phrase, je parie sur la fin, les coupes passent sur le charleston|la mélodie est bien lue, les coupes suivent les notes|pas de charleston entendu, la caisse claire reste)$/,
+    /^mesure (\d+) du (drop|break) \(montage (posé|rapide)\) : (la séquence s'ouvre sur le kick|les coupes tombent sur la caisse claire|fin de phrase, je parie sur la fin, les coupes passent sur le charleston|la mélodie est bien lue, les coupes suivent les notes|pas de charleston entendu, la caisse claire reste|la relance, les coupes tombent sur le kick)$/,
     (m, n, p, r, q) =>
-      `bar ${n} of the ${p} (${r === 'posé' ? 'steady' : 'fast'} edit): ${{ "la séquence s'ouvre sur le kick": 'the sequence opens on the kick', 'les coupes tombent sur la caisse claire': 'the cuts land on the snare', 'fin de phrase, je parie sur la fin, les coupes passent sur le charleston': 'end of the phrase, betting on the end: the cuts move to the hi-hat', 'la mélodie est bien lue, les coupes suivent les notes': 'the melody reads clearly: the cuts follow the notes', 'pas de charleston entendu, la caisse claire reste': 'no hi-hat heard: the snare stays' }[q]}`,
+      `bar ${n} of the ${p} (${r === 'posé' ? 'steady' : 'fast'} edit): ${{ "la séquence s'ouvre sur le kick": 'the sequence opens on the kick', 'les coupes tombent sur la caisse claire': 'the cuts land on the snare', 'fin de phrase, je parie sur la fin, les coupes passent sur le charleston': 'end of the phrase, betting on the end: the cuts move to the hi-hat', 'la mélodie est bien lue, les coupes suivent les notes': 'the melody reads clearly: the cuts follow the notes', 'pas de charleston entendu, la caisse claire reste': 'no hi-hat heard: the snare stays', 'la relance, les coupes tombent sur le kick': 'the drop comes back hard, the cuts land on the kick' }[q]}`,
+  ],
+  [/^un son entre : une vidéo en couche$/, 'a sound comes in: a video goes on top as a layer'],
+  [
+    /^la relance : une loop neuve tombe sur le kick$/,
+    'the drop comes back hard: a new loop lands on the kick',
+  ],
+  [/^la relance : rafale$/, 'the drop comes back hard: burst'],
+  [/^la relance : la rafale monte à 3 écrans$/, 'the drop comes back hard: the burst goes up to 3 screens'],
+  [/^le drop est plein : 3 écrans$/, 'the drop is full: 3 screens'],
+  [/^le drop s'allège : (\d+) écrans au plus$/, 'the drop gets lighter: $1 screens at most'],
+  [/^le drop s'allège : pas de rafale$/, 'the drop gets lighter: no burst'],
+  [/^le drop est plein : l'image ne tient qu'un coup$/, 'the drop is full: each picture holds a single hit'],
+  [
+    /^le drop s'allège : l'image tient deux fois plus de coups$/,
+    'the drop gets lighter: each picture holds twice as many hits',
+  ],
+  [
+    /^la montée, ([\d.]+) coups de charleston par temps : rafale$/,
+    'the build-up, $1 hi-hat hits per beat: burst',
+  ],
+  [
+    /^la caisse claire roule \((\d+) coups sur la mesure, (\d+) d'habitude\) : rafale de la montée$/,
+    'the build-up, snare roll ($1 hits in the bar, $2 usually): burst',
+  ],
+  [
+    /^charleston et caisse claire montent : (\d+) coups sur la mesure pour (\d+) avant : rafale de la montée$/,
+    'the build-up, hi-hat and snare build up ($1 hits in the bar, $2 before): burst',
   ],
   [
     /^(\d+) mesures de drop, fin de phrase : je parie sur un break long, les traînées montent$/,
@@ -397,6 +424,7 @@ function vue(e = {}, r = null, { tempo = null, source = null, pos = null } = {})
     lecture: r?.lecture ?? null,
     moment: r?.moment ?? s.moment ?? e.moment ?? null,
     momentZ: r?.moment_z ?? s.moment_z ?? null,
+    fondu_s: Number(e.fondu_s) || 0,
     ecoute: ec,
     journal: brut.map(geste),
     dominante: o.dominante ?? null,
@@ -428,6 +456,19 @@ function vue(e = {}, r = null, { tempo = null, source = null, pos = null } = {})
   };
 }
 const min = (s) => Math.round(s / 60);
+const FAMILLES = [
+  {
+    cle: 'montage',
+    titre: "Rien's editing eye",
+    phrase: 'What Rien chooses to show, when it cuts, and how two loops answer each other on screen.',
+  },
+  {
+    cle: 'programme',
+    titre: 'How it runs',
+    phrase:
+      'The machinery that lets the editing play: listening, counting bars, remembering you, and a hand on the VHS button.',
+  },
+];
 const REGLES = [
   {
     n: 'V41',
@@ -442,6 +483,7 @@ const REGLES = [
   },
   {
     n: 'V45',
+    famille: 'programme',
     titre: 'Computer sound first',
     regle:
       "By default, After TV listens to the computer's sound. If nothing comes in, it offers another source: the radio on the site, the microphone on Rien's dashboard.",
@@ -459,6 +501,7 @@ const REGLES = [
   },
   {
     n: 'V51',
+    famille: 'programme',
     titre: 'The style is read from the sound',
     regle:
       'When nothing says whether a track is house or techno, After TV estimates it from tempo, percussion and bass, once three verdicts in a row agree.',
@@ -466,7 +509,7 @@ const REGLES = [
   {
     n: 'V52',
     titre: "Rien's pairs come back, sparingly",
-    regle: `When a loop from one of Rien's pairs plays, its partner sometimes follows. Never in the first ${min(M.PAIRE_PAS_AVANT_S)} minutes, then 1 time in ${Math.round(1 / M.PAIRE_CHANCE)}, and at least ${min(M.PAIRE_ECART_S)} minutes apart (V83).`,
+    regle: `Rien's pairs play in the standby edit of the page and in the demos, not in a visitor's live session. When a loop from a pair plays, its partner sometimes follows: never in the first ${min(M.PAIRE_PAS_AVANT_S)} minutes, then 1 time in ${Math.round(1 / M.PAIRE_CHANCE)}, at least ${min(M.PAIRE_ECART_S)} minutes apart (V83).`,
   },
   {
     n: 'V98',
@@ -518,12 +561,14 @@ const REGLES = [
   },
   {
     n: 'V101',
+    famille: 'programme',
     titre: 'VHS by hand: 30 seconds',
     regle:
       'The VHS switch at the end of the panel holds the effect for 30 seconds, then the automatic rule takes over again: at most once every 15 minutes, on a drop or a break the page is sure of.',
   },
   {
     n: 'V102',
+    famille: 'programme',
     titre: 'House until the track is known',
     regle:
       'In Auto style, the film draws from the house loops until the track is recognised; then the styles of the track choose. The genre guessed from the sound is shown, but no longer steers.',
@@ -552,12 +597,14 @@ const REGLES = [
   },
   {
     n: 'V90',
+    famille: 'programme',
     titre: 'Counted in bars, not seconds',
     regle:
       'The edit keeps musical time: how long a loop stays, when the link changes, how long a mask holds, all in bars and sequences, so it follows the tempo of the track. A mask on top holds 16 bars before another one comes.',
   },
   {
     n: 'V74',
+    famille: 'programme',
     titre: 'No sound, black screen',
     regle:
       'After 4 seconds without sound, the screen goes black with AFTER TV in the middle. The film comes back with the sound.',
@@ -576,6 +623,7 @@ const REGLES = [
   },
   {
     n: 'V106',
+    famille: 'programme',
     titre: 'The edit remembers across visits',
     regle:
       'Your browser keeps what the edit has already shown: how often each loop played, how long it stayed on screen, and which ones are still waiting their turn. Next visit, the edit picks up from there instead of starting from zero, so the least-shown loops still come first. Loops from the same folder count as one film for the cap, so five loops of one film are no longer five films. Private browsing starts from zero every time.',
@@ -600,11 +648,126 @@ const REGLES = [
   },
   {
     n: 'V110',
+    famille: 'programme',
     titre: 'Search again when the track changes',
     regle:
-      'Once a track is named and confirmed, the page stops asking Shazam every 30 seconds. It asks again when the ear hears another track begin (a mix that ends, a clean silence, a tempo or key that changes and stays changed), plus one safety check every 2 minutes in case a change slipped by. A break inside the same track does not count.',
+      'Once a track is named and confirmed, the page stops asking Shazam every 30 seconds. It asks again when the ear hears another track begin (a mix that ends, a clean silence, a tempo or key that changes and stays changed). It also asks when the full sound or the kick itself sounds different, compared only over the passages where the kick plays, even after a long break. A safety check also runs every 2 minutes, in case a change slipped by. A break inside the same track does not count.',
+  },
+  {
+    n: 'V35',
+    titre: 'Same composition, new theme',
+    regle:
+      'Part of the draw looks for composition first: 6 times in 10 the new loop keeps the composition of a loop that stays (a round shape, a vanishing point, a subject on a third), even when the theme changes.',
+  },
+  {
+    n: 'V58',
+    titre: 'Rising hi-hats set off a burst',
+    regle:
+      'A burst starts when hi-hats and snares climb: the last bar has 1.5 times the hits of the 4 before, or the snare rolls. The film goes to 3 screens that swap on every hit, and holds it for 2 bars after the last rise.',
+  },
+  {
+    n: 'V65',
+    titre: "A loop's own shots make the edit",
+    regle:
+      'A dominant loop with several shots holds the screen for most of an 8-bar phrase and jumps to its next shot every bar. If its cuts already follow the tempo (4% off at most, double or half speed too), it plays as it is.',
+  },
+  {
+    n: 'V66',
+    titre: 'Loop speed follows the tempo',
+    regle:
+      'Below 100 BPM, Rien takes slow loops first, then medium ones, never fast ones, and none with shots under 2 beats. From 100 to 125 BPM it skips only loops with shots under 1 beat. Above 125, everything is allowed.',
+  },
+  {
+    n: 'V69',
+    titre: 'Loops come back within a sequence',
+    regle:
+      'Around the dominant loop, a loop that leaves is replaced by one the sequence already used: the one that left longest ago, once two have left. A break, a drop or a new dominant loop starts a new sequence with new loops.',
+  },
+  {
+    n: 'V75',
+    titre: "The track's style leads the edit",
+    regle:
+      "Once the track is recognised, its style families (house, rock, acid, ambient…) no longer narrow the library, which stays the one of the mood, house or techno. The style only picks the dominant loop, the one that leads the sequence and keeps coming back, among loops carrying that style, and the other screens still draw from the whole mood library. A loop with no style tag does not count as the style's. If no loop carries the style, nothing is removed and the page says so. Losing the title ends it.",
+  },
+  {
+    n: 'V76',
+    titre: 'House is positive, techno is dark',
+    regle:
+      "Each style family has a mood. Hip hop, pop, rock, disco, funk, house, tech house, minimal, electro, ambient, dub techno and melodic techno are house. Techno, trance, drum and bass and acid are techno. The recognised track's style sets the mood.",
+  },
+  {
+    n: 'V78',
+    titre: 'Datamosh loops are rationed',
+    regle:
+      'A loop whose name starts with DM (datamosh) comes at most once every 12 loops drawn, in the edit, a break or a suspension. It is a brake, not a schedule. In hyper, one loop in 5 is a DM.',
+  },
+  {
+    n: 'V81',
+    titre: 'Suspensions and one shots drop in',
+    regle:
+      'In the edit, about 1 loop in 10 comes from the suspension and one-shot loops, in house and in techno. A one-shot is not played whole: it holds one shot like any other loop.',
+  },
+  {
+    n: 'V86',
+    titre: 'Mostly returns, few new loops',
+    regle:
+      'In the automatic edit, a new loop (off screen for 10 minutes) enters at most every 20 seconds, and every 30 seconds in a break. In between, a loop from the last 10 minutes comes back, never one that left less than 30 seconds ago.',
+  },
+  {
+    n: 'V87',
+    titre: 'The least-shown loops come first',
+    regle:
+      'Among the loops the link allows, the ones with the least screen time come first (15 seconds of slack). The link filters, screen time breaks the tie. The count includes what your browser remembers of earlier visits (V106).',
+  },
+  {
+    n: 'V88',
+    titre: 'One film cannot take over',
+    regle:
+      'Over 30 minutes, one film brings in at most 3 different loops and takes at most 2% of the screen, 36 seconds. Past that, it waits until the half hour slides on. A big folder, like a genre, gets a third of its loops.',
+  },
+  {
+    n: 'V7',
+    famille: 'programme',
+    titre: 'Three screens, three layers',
+    regle:
+      'At 3 screens, the third loop always plays on the third layer, the one that hides when only two loops blend (V108).',
+  },
+  {
+    n: 'V18',
+    famille: 'programme',
+    titre: 'Each mode keeps its own loops',
+    regle:
+      'A break, a suspension or a hyper takes back its loop 3 times per track at most, then draws a new one, and so does the drop. A new track (another title, or a tempo over 3% off) brings new loops to every mode.',
+  },
+  {
+    n: 'V53',
+    famille: 'programme',
+    titre: 'Bass and kick decide break and drop',
+    regle:
+      'Break and drop are read from the bass level, with the kick as witness. A 10 dB step in the bass that the kick confirms takes 2 beats. Otherwise the edit waits 2 bars. After a switch, a section lasts at least 3 bars.',
+  },
+  {
+    n: 'V104',
+    titre: 'A new sound, a new layer',
+    regle:
+      'When a sound comes into the track (a kick, a hi-hat, a snare or notes, on the last bar after 4 nearly silent bars), a second video goes on top as a layer for 4 bars. The two pictures blend instead of swapping. Then 8 bars of rest before the next one. These layers used to come at random. Never in a break, in hyper, in a suspension or in a burst.',
+  },
+  {
+    n: 'V113',
+    titre: 'Ambient goes slow',
+    regle:
+      "When the track's styles say ambient, the edit slows right down. A loop stays 8 bars. The pictures on screen swap once every 4 bars, not on every hit, and each swap is a one-bar opacity fade instead of a cut. Hyper, burst, strobe and restart cuts stay off.",
+  },
+  {
+    n: 'V111',
+    titre: 'The last 10 seconds shape the edit',
+    regle:
+      'The last 10 seconds of sound name the moment, and the edit plays it. Full drop: three screens, and the picture changes on every hit. Lighter drop: two screens at most, each picture holds twice as many hits, and there is no burst. Relaunch: a new loop lands on the kick, then 2 bars of burst, cut on the kick. In a break that builds toward the drop, the burst only comes if the hi-hats are dense or a sound repeats very fast, like a snare roll. Otherwise nothing changes. The loops around the main loop stay 2 bars, or 4 bars in a lighter drop.',
   },
 ];
+function reglesDeLaFamille(cle, regles = REGLES) {
+  return regles.filter((r) => (r.famille ?? 'montage') === cle).sort((a, b) => a.n.slice(1) - b.n.slice(1));
+}
 const NOMS_SOURCE = {
   system: 'computer sound',
   loopback: 'computer sound',
@@ -651,6 +814,14 @@ function reglesActives(v, { nom = (c) => `column ${c}`, communs = [] } = {}) {
   }
   if (v.silence) r.V74 = 'no sound: black screen';
   if (v.mode === 'suspension') r.V82 = 'a suspension is on';
+  const moment = {
+    plein: 'full sound: three screens, a cut on every hit',
+    allégé: 'lighter sound: two screens at most, slower cuts',
+    relance: 'the drop comes back hard: new loop on the kick, then a burst',
+    montée: 'building up: a burst only on dense hi-hats or a fast roll',
+  }[v.moment];
+  if (moment) r.V111 = moment;
+  if (Number(v.fondu_s) > 0) r.V113 = `ambient: ${v.fondu_s} s opacity fades, slow swaps`;
   return r;
 }
 const SIM_BPM = 120;
@@ -2353,6 +2524,8 @@ async function demarrer() {
     silence: 'silence, then sound',
     tempo: 'tempo changed',
     tonalite: 'key changed',
+    timbre: 'full sound changed',
+    kick: 'kick sound changed',
   };
   function causeTitre(c) {
     if (!c) return '';
@@ -3047,16 +3220,22 @@ async function demarrer() {
     hyper: 'The sound gets fuller than usual: 4 bars of loops tagged hyper.',
   };
   const MOMENTS = {
-    plein: ['Full', 'The sound is louder than usual, so the other loops stay 2 bars around the main loop.'],
+    plein: [
+      'Full',
+      'The sound is louder than usual: three screens, the picture changes on every hit, and the other loops stay 2 bars around the main loop.',
+    ],
     allégé: [
       'Lighter',
-      'The sound is softer than usual, so the other loops stay 4 bars around the main loop.',
+      'The sound is softer than usual: two screens at most, each picture holds twice as many hits, there is no burst, and the other loops stay 4 bars around the main loop.',
     ],
-    relance: ['Relaunch', 'The sound climbs sharply, so the other loops stay 2 bars around the main loop.'],
+    relance: [
+      'Relaunch',
+      'The drop comes back hard: a new loop lands on the kick, then 2 bars of burst with the cuts on the kick. The other loops stay 2 bars around the main loop.',
+    ],
     drop: ['Drop', 'Nothing special happens in the sound, so the edit changes nothing.'],
     montée: [
       'Rising',
-      'The sound climbs and brightens as the drop gets close, so the other loops stay 2 bars around the main loop.',
+      'The sound climbs toward the drop. The burst only comes if the hi-hats are dense or a sound repeats very fast, like a snare roll. The other loops stay 2 bars around the main loop.',
     ],
     break: ['Break', 'Nothing special happens in the sound, so the edit changes nothing.'],
   };
@@ -4185,16 +4364,17 @@ async function demarrer() {
             h('p', { class: 'r-maintenant', hidden: true }),
           ),
         ),
-        h(
-          'div',
-          { class: 'bloc r-toutes' },
-          titreBloc('All the rules', `${REGLES.length}`),
-          h(
-            'ol',
-            { class: 'criteres' },
-            [...REGLES]
-              .sort((a, b) => a.n.slice(1) - b.n.slice(1))
-              .map((r) =>
+        ...FAMILLES.map((f) => {
+          const liste = reglesDeLaFamille(f.cle);
+          return h(
+            'div',
+            { class: `bloc r-toutes r-${f.cle}` },
+            titreBloc(f.titre, `${liste.length}`),
+            h('p', { class: 'r-famille', text: f.phrase }),
+            h(
+              'ol',
+              { class: 'criteres' },
+              liste.map((r) =>
                 h(
                   'li',
                   { 'data-n': r.n },
@@ -4207,8 +4387,9 @@ async function demarrer() {
                   ),
                 ),
               ),
-          ),
-        ),
+            ),
+          );
+        }),
       );
       montrer(0);
       setInterval(
@@ -4297,6 +4478,7 @@ async function demarrer() {
 export {
   CLE_DEMO,
   DEMOS,
+  FAMILLES,
   MODES,
   MOTIFS,
   NB_ETAPES,
@@ -4340,6 +4522,7 @@ export {
   plansTient,
   raisonEn,
   reglesActives,
+  reglesDeLaFamille,
   segmentsParties,
   simBreak,
   simCoupe,

@@ -21,6 +21,8 @@ class Faux:
             r.returncode, r.stderr = (1, 'The bucket you tried to create already exists')
         elif args[:4] == ['r2', 'bucket', 'dev-url', 'get']:
             r.stdout = 'Public access via the r2.dev URL is enabled: https://pub-abc123.r2.dev' if self.url_publique else 'disabled'
+        elif args[:4] == ['r2', 'bucket', 'domain', 'list']:
+            r.stdout = 'domain:            medias.exemple.fr\nenabled:           Yes\n' if getattr(self, 'domaine', False) else 'There are no custom domains connected to this bucket.'
         elif args[:4] == ['r2', 'bucket', 'dev-url', 'enable']:
             r.stdout = "✨ Public access enabled at 'https://pub-abc123.r2.dev'"
         elif args == ['deploy']:
@@ -45,7 +47,7 @@ def test_premier_deploiement(monkeypatch):
     secret = [c for c in f.cmds if c[0][:2] == ['secret', 'put']][0]
     assert secret[1] == 'relais' and secret[2] == etat['cle_relais'], 'la clé passe par stdin, pas en argument'
     assert etat['page'] == 'https://after-tv.pages.dev' and etat['loops_en_ligne'] == 0
-    assert [c[0][:4] for c in f.cmds if c[0][:2] == ['r2', 'bucket']][-1] == ['r2', 'bucket', 'dev-url', 'enable']
+    assert ['r2', 'bucket', 'dev-url', 'enable'] in [c[0][:4] for c in f.cmds if c[0][:2] == ['r2', 'bucket']]
 
 def test_une_relance_ne_casse_rien():
     f = Faux(existants=True)
@@ -147,3 +149,10 @@ def test_la_publication_retire_les_loops_nsfw_ou_hors_site_de_tags_json(tmp_path
     assert [l['colonne'] for l in sortie['loops']] == [3, 4]
     assert len(m['loops']) == 4, "le manifeste lu n'est pas modifié en place"
     assert D.retire_hors_site(None, str(tags)) is None
+
+def test_bucket_prefere_le_domaine_a_nous():
+    f = Faux()
+    f.domaine = True
+    etat = {}
+    D.etape_bucket(etat, lancer=f)
+    assert etat['medias'] == 'https://medias.exemple.fr/'

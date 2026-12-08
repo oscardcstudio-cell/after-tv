@@ -155,10 +155,12 @@
       #miroir .couche {
         position: fixed;
         inset: 0;
-        transition: filter 120ms linear;
+        transition:
+          filter 120ms linear,
+          opacity var(--fondu, 0s) ease-in-out;
       }
       #miroir video {
-        transition: none;
+        transition: opacity var(--fondu, 0s) ease-in-out;
       }
       #vhs {
         position: fixed;
@@ -1542,6 +1544,7 @@
         }, 80);
       }
       const cle = (p) => `${p.loop.id}@${p.t}`;
+      let fonduMs = 0;
       function prepare(c, p) {
         const cachee = c.videos[1 - c.actif];
         const demande = p;
@@ -1564,10 +1567,21 @@
               lecture.bascules++;
               lecture.attente_ms += ms;
               const avant = c.videos[c.actif];
+              cachee.style.zIndex = '1';
+              avant.style.zIndex = '0';
               cachee.classList.add('visible');
               finAttente();
-              avant.classList.remove('visible');
-              avant.pause();
+              const cache = () => {
+                if (c.videos[c.actif] !== avant) {
+                  avant.classList.remove('visible');
+                  avant.pause();
+                }
+              };
+              if (fonduMs > 0) setTimeout(cache, fonduMs);
+              else {
+                avant.classList.remove('visible');
+                avant.pause();
+              }
               c.actif = 1 - c.actif;
               if (c.voulu && c.voulu.loop.id === demande.loop.id) c.vu = cle(c.voulu);
               termine(!(c.voulu && c.voulu.loop.id === demande.loop.id));
@@ -1788,6 +1802,8 @@
       }
       function affiche(etat) {
         const p = plan(etat, idx);
+        fonduMs = Math.max(0, Number(etat && etat.fondu_s) || 0) * 1e3;
+        document.getElementById('miroir').style.setProperty('--fondu', `${fonduMs / 1e3}s`);
         dernierEtat = etat;
         dernierPlan = p;
         noteLoops(p);
@@ -2201,7 +2217,8 @@
           'La documentation interactive en anglais (pour un talk), dans un autre onglet : chaque étape avec ce qui se passe en ce moment',
         etapeEntendu: 'Entendu',
         etapeDeduit: 'Déduit → effet sur le montage',
-        etapeRegles: "Les règles de Rien",
+        etapeRegles: "Les règles de montage de Rien",
+        reglesProgramme: 'Fonctionnement du programme',
         essentiel: 'Ce qui joue',
         expertTitre: 'Expert : toutes les valeurs brutes',
         kick: 'Kick',
@@ -2319,6 +2336,7 @@
         brutEcoute: 'Écoute fine (son.ecoute)',
         brutSon: 'Son (son)',
       };
+      const REGLES_PROGRAMME = new Set(['V45', 'V51', 'V74']);
       const REGLES_OSCAR = [
         {
           n: 'V45',
@@ -3008,15 +3026,20 @@
           `<div class="dbg-regle"><span class="num">${esc(r.n)}</span><div><div class="titre">${esc(r.titre)}</div><div class="regle-texte">${esc(r.regle)}</div><div class="meta joue">${esc(r.date)} · <b>${esc(joue[r.n])}</b></div></div></div>`;
         const dort = (r) =>
           `<div class="dbg-dort"><span class="num">${esc(r.n)}</span><span>${esc(r.titre)}</span></div>`;
-        const off = REGLES_OSCAR.filter((r) => joue[r.n] == null);
+        const montage2 = REGLES_OSCAR.filter((r) => !REGLES_PROGRAMME.has(r.n)),
+          prog = REGLES_OSCAR.filter((r) => REGLES_PROGRAMME.has(r.n));
+        const off = montage2.filter((r) => joue[r.n] == null);
         return (
           `<section><h3><span class="etape">3</span>${esc(LIBELLES.etapeRegles)}</h3>` +
-          REGLES_OSCAR.filter((r) => joue[r.n] != null)
+          montage2
+            .filter((r) => joue[r.n] != null)
             .map(carte)
             .join('') +
           (off.length
             ? `<div class="dbg-sous">${esc(LIBELLES.reglesDorment)}</div>${off.map(dort).join('')}`
             : '') +
+          `<div class="dbg-sous">${esc(LIBELLES.reglesProgramme)}</div>` +
+          prog.map((r) => (joue[r.n] != null ? carte(r) : dort(r))).join('') +
           `</section>`
         );
       }

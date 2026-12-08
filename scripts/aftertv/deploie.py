@@ -22,7 +22,7 @@ REGLAGES = os.path.join(REPO, 'scripts', 'beatgrid', 'settings.json')
 BUCKET = 'after-tv'
 PROJET = 'after-tv'
 FICHIERS_PAGE = ('index.html', 'interface.js', 'interface.css', 'montage.js', 'miroir.js', 'oreille.html', 'oreille.js', 'moteur.js', 'reglages.js', 'paires.json', 'regles_montage.json', 'visiteur.js', 'radio.js', 'tags-en.js', 'audience.js', 'titre.js', 'adresses.js', 'image.js', 'vhs.js', 'trails.js', 'soiree.js', 'how-it-works.html', 'how-it-works.js', 'how-it-works.css', 'library.html', 'library.js', 'library.css', 'radios/cbs.png', 'radios/disco-fetish.png', 'radios/tdm.png', 'liens.js', 'lecteur.js', 'titre-lien.js', 'services/youtube.svg', 'services/soundcloud.svg', 'services/spotify.svg', 'services/mixcloud.svg', 'services/applemusic.svg')
-MODULES_PAGE = {'beatgrid': ('kick.py', 'sections.py', 'structure.py', 'oreille_web.py', 'grid.py', 'sequencer.py', 'etiquettes.py', 'plans_loops.py', 'live.py', 'outils_auto.py', 'miroir_web.py', 'morceau.py', 'pilote_web.py', 'buffer_son.py', 'motifs.py', 'matiere.py', 'groove.py', 'montee_mix.py', 'memoire_set.py', 'montage_ecoute.py', 'densite.py', 'voix_instruments.py', 'instruments_son.py', 'changement_morceau.py'), 'aftertv': ('reconnait.py',)}
+MODULES_PAGE = {'beatgrid': ('kick.py', 'kick_libre.py', 'sections.py', 'structure.py', 'oreille_web.py', 'grid.py', 'sequencer.py', 'etiquettes.py', 'plans_loops.py', 'live.py', 'outils_auto.py', 'miroir_web.py', 'morceau.py', 'pilote_web.py', 'buffer_son.py', 'motifs.py', 'matiere.py', 'groove.py', 'montee_mix.py', 'memoire_set.py', 'montage_ecoute.py', 'densite.py', 'voix_instruments.py', 'instruments_son.py', 'changement_morceau.py'), 'aftertv': ('reconnait.py',)}
 
 def wrangler_cmd() -> list[str]:
     w = os.environ.get('WRANGLER')
@@ -52,6 +52,10 @@ def etape_bucket(etat, lancer=subprocess.run):
     if not url_trouvee(sortie, '\\.r2\\.dev'):
         sortie = lance(['r2', 'bucket', 'dev-url', 'enable', BUCKET, '--force'], lancer=lancer)
     etat['medias'] = url_trouvee(sortie, '\\.r2\\.dev').rstrip('/') + '/'
+    domaines = lance(['r2', 'bucket', 'domain', 'list', BUCKET], lancer=lancer)
+    m = re.search('domain:\\s+(\\S+)\\s+enabled:\\s+Yes', domaines)
+    if m:
+        etat['medias'] = f'https://{m.group(1)}/'
 
 def etape_relais(etat, lancer=subprocess.run):
     sortie = lance(['deploy'], cwd=RELAIS, lancer=lancer)
