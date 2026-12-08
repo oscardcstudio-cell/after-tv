@@ -262,6 +262,8 @@ class Pilote:
             self.live.next_break_nearby()
             self.apply_live()
         coups = {'hihat': 2, 'snare': 1 if beat.beat in (2, 4) else 0, 'notes': 0}.get(self.live.trigger, 1)
+        if self.live.trigger == 'kick' and (not kick) and (beat.beat != 1):
+            coups = 0
         if self.ambiant():
             coups = 1 if beat.beat == 1 and (beat.bar - 1) % AMBIANT_ALTERNANCE_MESURES == 0 else 0
         for _ in range(coups):

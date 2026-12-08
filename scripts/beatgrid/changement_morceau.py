@@ -17,6 +17,7 @@ PLEIN_NOW = 16
 PLEIN_REF = 64
 PLEIN_TENU = 8
 PLEIN_SEUILS = {'ton_plein': 0.6, 'timbre': 4.0, 'kick': 5.0}
+KICK_MEME = 1.2
 KICK_BANDES = 14
 KICK_APRES_S = 0.06
 TON_FENETRE_S = 10.0
@@ -105,6 +106,10 @@ class _Plein:
         self.dernieres = {k: round(v, 3) for k, v in m.items()}
         for k, v in m.items():
             self.vals[k] = (self.vals[k] + [v])[-PLEIN_TENU:]
+
+    def meme_kick(self) -> bool:
+        v = self.vals.get('kick') or []
+        return len(v) == PLEIN_TENU and float(np.median(v)) < KICK_MEME
 
     def tenus(self) -> list:
         return [k for k, v in self.vals.items() if len(v) == PLEIN_TENU and float(np.median(v)) > PLEIN_SEUILS[k]]
@@ -249,6 +254,9 @@ class ChangementMorceau:
             familles[f] = max(familles.get(f, 0.0), POIDS[k])
         score = sum(familles.values())
         if score < SEUIL:
+            return
+        if 'silence' not in self._votes and self._plein.meme_kick():
+            self._votes = {}
             return
         mots = {'mix': 'a mix ended', 'silence': 'silence, then the sound came back', 'tempo': 'the tempo changed and stayed', 'tonalite': 'the key no longer matches', 'timbre': 'the full sound no longer matches', 'kick': 'the kick sounds different'}
         causes = sorted(self._votes, key=lambda k: self._votes[k][0])

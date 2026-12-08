@@ -515,7 +515,7 @@ const REGLES = [
     n: 'V98',
     titre: 'Kick, then snare, then hi-hat',
     regle:
-      'A whole drop, or a whole break, is one sequence. It opens on the kick (8 bars, 4 in a fast edit), then the snare takes over. On the last 2 bars of each 16-bar phrase the autopilot bets the end is near and cuts on the hi-hat; if the music goes on, the snare comes back.',
+      'A whole drop, or a whole break, is one sequence. It opens on the kick (8 bars, 4 in a fast edit), then the snare takes over. On the kick, the picture cuts only on a beat where the detector hears a kick. A beat without a kick moves the edit on only at the first beat of the bar, so a break with no kick changes the picture once a bar. On the last 2 bars of each 16-bar phrase the autopilot bets the end is near and cuts on the hi-hat; if the music goes on, the snare comes back.',
   },
   {
     n: 'V99',
@@ -578,6 +578,13 @@ const REGLES = [
     titre: 'The next loop, most of the time',
     regle:
       'When the edit changes a loop, six times in ten it takes the next free loop in the order of the library, within 5 columns, like a sequence in Resolume; otherwise a neighbour within 5 columns, a pair or the same composition. Never a loop already played while others remain.',
+  },
+  {
+    n: 'V64',
+    famille: 'programme',
+    titre: 'Verse and chorus are read in bars and states',
+    regle:
+      'A part of the track is counted in bars and phrases: it holds at least 4 bars and switches between verse and chorus only on a phrase boundary. Each bar with a kick is filed under a state of the track, from its sound (24 bands) and its notes. A bar within 2.5 dB of a state already heard joins it. A state is named by its energy: chorus from 66% of full, verse under 50%. A named state that comes back keeps its name: a verse that returns after a break stays a verse. Verse and chorus say how full the sound is, not who sings: the voice is not followed. Still wrong: the page runs 3 or 4 bars late at each change, and intros end too early.',
   },
   {
     n: 'V68',
@@ -651,7 +658,7 @@ const REGLES = [
     famille: 'programme',
     titre: 'Search again when the track changes',
     regle:
-      'Once a track is named and confirmed, the page stops asking Shazam every 30 seconds. It asks again when the ear hears another track begin (a mix that ends, a clean silence, a tempo or key that changes and stays changed). It also asks when the full sound or the kick itself sounds different, compared only over the passages where the kick plays, even after a long break. A safety check also runs every 2 minutes, in case a change slipped by. A break inside the same track does not count.',
+      'Once a track is named and confirmed, the page stops asking Shazam every 30 seconds. It asks again when the ear hears another track begin (a mix that ends, a clean silence, a tempo or key that changes and stays changed). It also asks when the full sound or the kick itself sounds different, compared only over the passages where the kick plays, even after a long break. The opposite holds too: a kick that sounds the same means the same track, whatever the key, tempo or mix say. Only a clean silence overrides it. A safety check also runs every 2 minutes, in case a change slipped by. A break inside the same track does not count.',
   },
   {
     n: 'V35',
@@ -850,7 +857,7 @@ const VITRINE = [
     onglet: 'Kick, snare, hi‑hat',
     titre: 'Cuts move from the kick to the snare to the hi-hat',
     phrase:
-      'Each drop or break opens with a cut on every kick. Then the cuts move to the snare, and to the hi-hat when the end seems near, so the edit speeds up before the change. The next drop or break starts again on the kick.',
+      'Each drop or break opens with a cut on every kick the ear hears. A beat with no kick cuts nothing: the picture moves on only at the first beat of the bar. Then the cuts move to the snare, and to the hi-hat when the end seems near, so the edit speeds up before the change. The next drop or break starts again on the kick.',
   },
   {
     cle: 'break',

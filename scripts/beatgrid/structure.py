@@ -33,6 +33,7 @@ BREAK_COURT = 4
 PHRASE = 8
 TENIR_FRANC = 4
 TENIR_AVANT_BREAK = 8
+BREAK_DEPUIS_FRANC = True
 NUANCE_SUR_LE_PLEIN = True
 CALAGE_8 = 2
 OUTRO_FIN = 16
@@ -55,6 +56,16 @@ MEM_TEMOIN = 4
 MEM_SEUIL = 0.95
 MEM_SECTIONS = 32
 HORS_GRILLE_TENIR = 2
+ETAT_DB = 2.5
+ETAT_CHROMA_DB = 3.0
+ETAT_ALPHA = 0.1
+ETATS_MAX = 32
+ETAT_CONNU = 4
+ETAT_MAJORITE = 0.75
+ETAT_NOMME = True
+REVIENT_TENIR = 3
+NUANCE_CONTRASTE_DB = 2.0
+CONTRASTE_MESURES = 4
 
 @dataclass
 class Partie:
@@ -79,6 +90,10 @@ class Structure:
         self._section_debut: int | None = None
         self._section_famille: str | None = None
         self._revient: tuple[int, int] | None = None
+        self._etats = _Etats()
+        self._etat: dict | None = None
+        self._etat_revient = False
+        self._timbres_mesures: dict[int, np.ndarray] = {}
 
     def nouveau_morceau(self) -> None:
         self._oublier_le_morceau()
@@ -106,6 +121,7 @@ class Structure:
             self._break_traits: list = []
             self._break_brut: int | None = None
         self._franc_a = 0
+        self._meme_a = 0
         self._nuance_a: int | None = None
         self._brut = Partie(None, 0.0, 'rien entendu', None)
         self._n = 0
@@ -231,6 +247,12 @@ class Structure:
         debut, duree = self._revient
         return {'comme': debut, 'duree': duree, 'fin_dans': max(1, self._section_debut + duree - self._mesure)}
 
+    def repetition(self) -> dict | None:
+        e = self._etat
+        if e is None:
+            return None
+        return {'etat': e['id'], 'mesures': e['n'], 'passages': e['passages'], 'nom': self._nom_etat(e), 'revient': bool(self._etat_revient)}
+
     def montee_signe(self) -> str | None:
         if self._partie.nom not in ('break', 'montee') or len(self._break_traits) < 2:
             return None
@@ -315,6 +337,11 @@ class Structure:
         avec = self._grosse_caisse(grave, kicks, lecture)
         self._grave_avant = grave
         trait = np.mean(np.asarray(timbres, dtype=float), axis=0) if timbres else np.array([grave, medium if medium is not None else grave, aigu if aigu is not None else grave], dtype=float)
+        self._trait_mesure = trait
+        self._timbres_mesures[mesure] = trait
+        for vieille in [m for m in self._timbres_mesures if m < mesure - NOUV_MEMOIRE]:
+            del self._timbres_mesures[vieille]
+        self._chroma_mesure = np.mean(np.asarray(chromas, dtype=float), axis=0) if chromas else None
         if avec:
             nom, conf, raison = self._avec_kick(grave, kicks, medium, aigu)
             self._break_n = 0
@@ -327,8 +354,11 @@ class Structure:
             self._retour = False
             self._palier = []
             self._vide_n = 0
+            self._etat, self._etat_revient = (None, False)
         self._poser(nom, conf, raison, mesure)
         self._publier(mesure)
+        if self._etat is not None and self._partie.nom in ('couplet', 'refrain'):
+            self._etat['noms'][self._partie.nom] += 1
         if chromas:
             self._chromas[mesure] = np.mean(np.asarray(chromas, dtype=float), axis=0)
         self._memoriser(mesure)
@@ -368,6 +398,10 @@ class Structure:
             place = self.place_dans_la_phrase(debut)
             if place is not None and min(place % 4, 4 - place % 4) > 1:
                 il_faut += HORS_GRILLE_TENIR
+            if famille == 'sans' and BREAK_DEPUIS_FRANC:
+                affichee = mesure - max(self._franc_a, self._meme_a)
+                if mesure - (self._nuance_a or 0) < TENIR_FRANC:
+                    return
             if actuel.nom != 'intro' and (serie < il_faut or affichee < tenir):
                 return
             if famille in ('avec', 'sans'):
@@ -382,6 +416,12 @@ class Structure:
             return
         if not NUANCE_SUR_LE_PLEIN:
             return
+        if ETAT_NOMME and self._etat_revient and (brut.nom in ('couplet', 'refrain')) and (self._nom_etat(self._etat) == brut.nom) and (self._serie(lambda nom: nom == brut.nom) >= REVIENT_TENIR) and ((mesure - actuel.depuis + 1) % 4 == 0 or self._serie(lambda nom: nom == brut.nom) >= TENIR_FRANC) and (mesure - max(self._franc_a, self._nuance_a or 0) >= TENIR_FRANC):
+            plancher = actuel.depuis + TENIR_FRANC
+            debut = self._caler(max(brut.depuis or mesure, plancher), plancher, mesure)
+            self._partie = Partie(brut.nom, brut.confiance, f'{brut.raison} ; une section deja entendue revient', debut)
+            self._nuance_a = mesure
+            return
         duree = mesure - actuel.depuis + 1
         if duree < PHRASE or duree % 4:
             return
@@ -391,9 +431,22 @@ class Structure:
             return
         derniers = [nom for _, nom in self._bruts[-4:]]
         if len(derniers) == 4 and sum((1 for nom in derniers if nom == brut.nom)) >= 3:
+            contraste = self._contraste(actuel.depuis, mesure)
+            if contraste is not None and contraste < NUANCE_CONTRASTE_DB:
+                return
             debut = self._caler(mesure - 3, actuel.depuis + TENIR_FRANC, mesure)
             self._partie = Partie(brut.nom, brut.confiance, brut.raison, debut)
             self._nuance_a = mesure
+
+    def _contraste(self, depuis: int | None, mesure: int) -> float | None:
+        if depuis is None:
+            return None
+        t = self._timbres_mesures
+        debut = [t[m] for m in range(depuis, depuis + CONTRASTE_MESURES) if m in t]
+        fin = [t[m] for m in range(mesure - CONTRASTE_MESURES + 1, mesure + 1) if m in t]
+        if not debut or not fin or len(debut[0]) != len(fin[-1]):
+            return None
+        return float(np.sqrt(np.mean((np.mean(fin, axis=0) - np.mean(debut, axis=0)) ** 2)))
 
     def _nouveaute(self, mesure: int, trait) -> None:
         trait = np.asarray(trait, dtype=float)
@@ -448,6 +501,8 @@ class Structure:
         nom = brut.nom if brut.nom in ('couplet', 'refrain', 'outro') else actuel.nom
         raison = (brut.raison if brut.nom == nom else actuel.raison).split(' ; nouvelle section')[0]
         self._partie = Partie(nom, brut.confiance if brut.nom == nom else actuel.confiance, f"{raison} ; nouvelle section (le timbre change, nouveaute {force:.1f} fois l'habituelle)", debut)
+        if nom == actuel.nom:
+            self._meme_a = mesure
         self._nuance_a = mesure
 
     def _serie(self, pareil) -> int:
@@ -520,6 +575,9 @@ class Structure:
             if x is not None:
                 serie.append(x)
                 del serie[:-MEMOIRE]
+        etat = self._etats.placer(self._mesure, self._trait_mesure, self._chroma_mesure, (grave, medium, aigu))
+        self._etat = etat
+        self._etat_revient = etat['passages'] >= 2 and etat['n'] - etat['passage_n'] >= ETAT_CONNU
         plein = self._plein(grave, medium, aigu)
         if plein is None:
             self._vide_n = 0
@@ -530,10 +588,26 @@ class Structure:
         seuil = REFRAIN_TIENT if self._retour or self._brut.nom == 'refrain' else REFRAIN_ENTRE
         if plein >= seuil:
             quoi = 'retour apres un break, ' if self._retour else ''
-            return ('refrain', round(0.55 + 0.35 * plein, 2), f'{quoi}morceau plein a {100 * plein:.0f} %')
+            return self._nom_de_l_etat('refrain', round(0.55 + 0.35 * plein, 2), f'{quoi}morceau plein a {100 * plein:.0f} %')
         if self._n >= OUTRO_APRES and (self._vide_n >= OUTRO_VIDE_MESURES or (self._brut.nom == 'outro' and plein < OUTRO_VIDE)):
             return ('outro', 0.45, f'la grosse caisse tourne mais le morceau reste vide depuis {self._vide_n} mesures')
-        return ('couplet', round(0.5 + 0.3 * (1 - plein), 2), f'la grosse caisse tourne, morceau plein a {100 * plein:.0f} %')
+        return self._nom_de_l_etat('couplet', round(0.5 + 0.3 * (1 - plein), 2), f'la grosse caisse tourne, morceau plein a {100 * plein:.0f} %')
+
+    def _nom_etat(self, etat: dict | None) -> str | None:
+        if etat is None or etat['n'] < ETAT_CONNU:
+            return None
+        plein = self._plein(*etat['bandes'])
+        if plein is not None and plein >= REFRAIN_ENTRE:
+            return 'refrain'
+        if plein is not None and plein < REFRAIN_TIENT:
+            return 'couplet'
+        return _Etats.nom(etat)
+
+    def _nom_de_l_etat(self, nom: str, confiance: float, raison: str) -> tuple[str, float, str]:
+        connu = self._nom_etat(self._etat)
+        if not ETAT_NOMME or not self._etat_revient or connu is None or (connu == nom):
+            return (nom, confiance, raison)
+        return (connu, 0.7, f'une section deja entendue revient (elle etait {connu})')
 
     def _plein(self, grave: float, medium: float | None, aigu: float | None) -> float | None:
         notes = []
@@ -560,11 +634,69 @@ class Structure:
             if self._candidat is None or self._candidat[0] != nom:
                 self._candidat = (nom, mesure)
             attendre = TENIR_SORTIE if actuel == 'refrain' else TENIR
+            if ETAT_NOMME and self._etat_revient and (self._nom_etat(self._etat) == nom):
+                attendre = 1
             if mesure - self._candidat[1] + 1 < attendre:
                 return
             mesure = self._candidat[1]
         self._candidat = None
         self._brut = Partie(nom, confiance, raison, mesure)
+
+class _Etats:
+
+    def __init__(self):
+        self.etats: list[dict] = []
+
+    @staticmethod
+    def ecart(etat: dict, x: np.ndarray, chroma) -> float:
+        if len(etat['mu']) != len(x):
+            return float('inf')
+        d = float(np.sqrt(np.mean((x - etat['mu']) ** 2)))
+        if chroma is not None and etat['chroma'] is not None:
+            a, b = (chroma - chroma.mean(), etat['chroma'] - etat['chroma'].mean())
+            na, nb = (float(np.linalg.norm(a)), float(np.linalg.norm(b)))
+            if na > 0 and nb > 0:
+                d += ETAT_CHROMA_DB * (1.0 - float(a @ b) / (na * nb)) / 2.0
+        return d
+
+    @staticmethod
+    def nom(etat: dict | None) -> str | None:
+        if etat is None:
+            return None
+        total = sum(etat['noms'].values())
+        if total < ETAT_CONNU:
+            return None
+        nom = max(etat['noms'], key=etat['noms'].get)
+        return nom if etat['noms'][nom] >= ETAT_MAJORITE * total else None
+
+    def placer(self, mesure: int, x, chroma, bandes) -> dict:
+        x = np.asarray(x, dtype=float)
+        chroma = None if chroma is None else np.asarray(chroma, dtype=float)
+        meilleur, d = (None, ETAT_DB)
+        for e in self.etats:
+            de = self.ecart(e, x, chroma)
+            if de <= d:
+                meilleur, d = (e, de)
+        if meilleur is None:
+            meilleur = {'mu': x.copy(), 'chroma': chroma, 'n': 0, 'debut': mesure, 'bandes': list(bandes), 'fin': mesure, 'passages': 1, 'passage_n': 0, 'noms': {'couplet': 0, 'refrain': 0}, 'id': len(self.etats) and max((e['id'] for e in self.etats)) + 1}
+            self.etats.append(meilleur)
+            if len(self.etats) > ETATS_MAX:
+                vieux = min(range(len(self.etats)), key=lambda k: self.etats[k]['fin'])
+                del self.etats[vieux]
+        else:
+            a = max(ETAT_ALPHA, 1.0 / (meilleur['n'] + 1))
+            meilleur['mu'] = (1 - a) * meilleur['mu'] + a * x
+            if chroma is not None:
+                meilleur['chroma'] = chroma if meilleur['chroma'] is None else (1 - a) * meilleur['chroma'] + a * chroma
+            if mesure - meilleur['fin'] > 1:
+                meilleur['passages'] += 1
+                meilleur['passage_n'] = 0
+            meilleur['fin'] = mesure
+            meilleur['bandes'] = [b if v is None else v if b is None else (1 - a) * v + a * b for v, b in zip(meilleur['bandes'], bandes)]
+        meilleur['n'] += 1
+        meilleur['passage_n'] += 1
+        meilleur['ecart'] = d
+        return meilleur
 
 def _famille(nom: str | None) -> str | None:
     if nom in ('couplet', 'refrain'):
