@@ -17,6 +17,10 @@ try:
 except Exception:
     densite = None
 try:
+    import buffer_son
+except Exception:
+    buffer_son = None
+try:
     import voix_instruments
 except Exception:
     voix_instruments = None
@@ -43,10 +47,13 @@ class Oreille:
         self.densite = densite.Densite() if densite else None
         self.voix = voix_instruments.VoixInstruments() if voix_instruments else None
         self._niveaux_mesure: list[float] = []
+        self.buffer = buffer_son.BufferSon(self.sr) if buffer_son else None
 
     def audio(self, bloc, t0: float) -> None:
         x = np.asarray(bloc, dtype=np.float32).reshape(-1)
         self.bandes.push(x, t0)
+        if self.buffer is not None:
+            self.buffer.push(x, t0)
         self._kicks += self.kick.push(x, t0)
         del self._kicks[:-256]
         for cle, det in self._coups.items():
@@ -81,7 +88,8 @@ class Oreille:
         ecoute = self._ecouter_fin(debut, fin, grave, medium, aigu, timbre, chroma, p.nom)
         if timbre:
             ecoute['spectre'] = list(timbre)
-        return {'ecoute': ecoute, 'section_debut': getattr(s, '_section_debut', None), 'rang': self._n, 'mesure': self._n // 4 + 1, 'partie': p.nom, 'confiance': round(p.confiance, 2), 'raison': p.raison, 'depuis': p.depuis, 'place_phrase': s.place_dans_la_phrase(), 'drop_dans': s.drop_dans(), 'montee_signe': s.montee_signe(), 'revient': s.section_revient(), 'lecture': lecture, 'kick': bool(kick), 'kick_page': kick_page, 'kick_maison': kick_maison, 'grave': round(grave, 1), 'medium': round(medium, 1), 'aigu': round(aigu, 1)}
+        moment = self.buffer.lire(fin, lecture) if self.buffer is not None else None
+        return {'ecoute': ecoute, 'section_debut': getattr(s, '_section_debut', None), 'rang': self._n, 'mesure': self._n // 4 + 1, 'partie': p.nom, 'confiance': round(p.confiance, 2), 'raison': p.raison, 'depuis': p.depuis, 'place_phrase': s.place_dans_la_phrase(), 'drop_dans': s.drop_dans(), 'montee_signe': s.montee_signe(), 'revient': s.section_revient(), 'lecture': lecture, 'kick': bool(kick), 'kick_page': kick_page, 'kick_maison': kick_maison, 'moment': moment, 'moment_z': self.buffer.moment_z if moment is not None else None, 'grave': round(grave, 1), 'medium': round(medium, 1), 'aigu': round(aigu, 1)}
 
     def _ecouter_fin(self, debut, fin, grave, medium, aigu, timbre, chroma, partie) -> dict:
         a, b = (debut - RETARD_S, fin - RETARD_S)

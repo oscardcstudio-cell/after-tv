@@ -374,6 +374,8 @@ function vue(e = {}, r = null, { tempo = null, source = null, pos = null } = {})
     dropDans: r?.drop_dans ?? s.partie_drop_dans ?? null,
     revient: r?.revient ?? s.partie_revient ?? null,
     lecture: r?.lecture ?? null,
+    moment: r?.moment ?? s.moment ?? e.moment ?? null,
+    momentZ: r?.moment_z ?? s.moment_z ?? null,
     ecoute: ec,
     journal: brut.map(geste),
     dominante: o.dominante ?? null,
@@ -2958,6 +2960,20 @@ async function demarrer() {
       'The kick drops out mid-drop while the bass holds. The edit holds its breath for 2 beats or more, until the kick returns.',
     hyper: 'The sound gets fuller than usual: 4 bars of loops tagged hyper.',
   };
+  const MOMENTS = {
+    plein: ['Full', 'The sound is louder than usual, so the other loops stay 2 bars around the main loop.'],
+    allégé: [
+      'Lighter',
+      'The sound is softer than usual, so the other loops stay 4 bars around the main loop.',
+    ],
+    relance: ['Relaunch', 'The sound climbs sharply, so the other loops stay 2 bars around the main loop.'],
+    drop: ['Drop', 'Nothing special happens in the sound, so the edit changes nothing.'],
+    montée: [
+      'Rising',
+      'The sound climbs and brightens as the drop gets close, so the other loops stay 2 bars around the main loop.',
+    ],
+    break: ['Break', 'Nothing special happens in the sound, so the edit changes nothing.'],
+  };
   VUES[5] = () => {
     const el = $('#v5');
     if (!el.__fait) {
@@ -2982,13 +2998,44 @@ async function demarrer() {
         ),
         h(
           'div',
+          { class: 'bloc buffer' },
+          titreBloc('Inside the section', 'last 10 s'),
+          h('p', {
+            class: 'attente-moment',
+            text: 'The page needs about 30 seconds of sound before it names a moment, and it names none outside a drop or a break.',
+          }),
+          h(
+            'div',
+            { class: 'modes moments' },
+            Object.entries(MOMENTS).map(([k, [nom, d]]) =>
+              h(
+                'div',
+                { class: 'mode', 'data-moment': k },
+                h('div', { class: 'nom', text: nom }),
+                h('p', { text: d }),
+              ),
+            ),
+          ),
+          h('p', { class: 'ecarts' }),
+        ),
+        h(
+          'div',
           { class: 'bloc' },
           titreBloc('Autopilot journal', 'newest first'),
           h('ul', { class: 'journal' }),
         ),
       );
     }
-    el.querySelectorAll('.mode').forEach((d) => d.classList.toggle('on', d.dataset.m === v.mode));
+    el.querySelectorAll('.mode[data-m]').forEach((d) => d.classList.toggle('on', d.dataset.m === v.mode));
+    el.querySelectorAll('.mode[data-moment]').forEach((d) =>
+      d.classList.toggle('on', d.dataset.moment === v.moment),
+    );
+    el.querySelector('.attente-moment').hidden = !!MOMENTS[v.moment];
+    const z = v.momentZ;
+    el.querySelector('.ecarts').textContent =
+      z && MOMENTS[v.moment]
+        ? `vs the last minute: loudness ${z.force >= 0 ? '+' : ''}${z.force} · trend ${z.tendance >= 0 ? '+' : ''}${z.tendance} · brightness ${z.brillance >= 0 ? '+' : ''}${z.brillance}`
+        : '';
     const lignes = journalCourt(v.journal, nomCol);
     bloc(el.querySelector('.journal'), lignes.map((x) => `${x.g.t}${x.en.quoi}`).join('|'), () =>
       lignes.length

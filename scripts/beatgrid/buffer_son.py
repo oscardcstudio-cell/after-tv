@@ -1,0 +1,71 @@
+import collections
+import numpy as np
+FENETRE_S = 10.0
+PAS_S = 5.0
+TRAME = 2048
+HISTORIQUE = 12
+LECTURES_MIN = 6
+
+def moment_de(section: str | None, zl: float, zt: float, zb: float) -> str | None:
+    if section == 'drop':
+        return 'relance' if zt >= 1.0 else 'plein' if zl >= 0.5 else 'allégé' if zl <= -0.5 else 'drop'
+    if section == 'break':
+        return 'montée' if zt >= 0.5 and zb >= 0.5 else 'break'
+    return None
+
+class BufferSon:
+
+    def __init__(self, sr: int=44100):
+        self.sr = int(sr)
+        self._reste = np.zeros(0, dtype=np.float32)
+        self._t_reste = 0.0
+        self._trames: collections.deque = collections.deque(maxlen=int(FENETRE_S * self.sr / TRAME) + 2)
+        self._freqs = np.fft.rfftfreq(TRAME, 1.0 / self.sr)
+        self._fenetre = np.hanning(TRAME).astype(np.float32)
+        self._hist: collections.deque = collections.deque(maxlen=HISTORIQUE)
+        self._derniere_lecture: float | None = None
+        self.metriques: dict | None = None
+        self.moment: str | None = None
+        self.moment_z: dict | None = None
+
+    def push(self, x, t0: float) -> None:
+        x = np.asarray(x, dtype=np.float32).reshape(-1)
+        if not len(self._reste):
+            self._t_reste = float(t0)
+        y = np.concatenate([self._reste, x])
+        n = len(y) // TRAME
+        for i in range(n):
+            tr = y[i * TRAME:(i + 1) * TRAME]
+            rms = float(np.sqrt(np.mean(tr * tr)))
+            spectre = np.abs(np.fft.rfft(tr * self._fenetre))
+            somme = float(spectre.sum())
+            centroide = float((self._freqs * spectre).sum() / somme) if somme > 1e-09 else 0.0
+            self._trames.append((self._t_reste + (i + 1) * TRAME / self.sr, rms, centroide))
+        self._reste = y[n * TRAME:]
+        self._t_reste += n * TRAME / self.sr
+
+    def lire(self, maintenant: float, section: str | None) -> str | None:
+        if self._derniere_lecture is not None and maintenant - self._derniere_lecture < PAS_S:
+            return self.moment
+        trames = [tr for tr in self._trames if maintenant - tr[0] <= FENETRE_S]
+        if len(trames) < 8:
+            return self.moment
+        self._derniere_lecture = maintenant
+        rms = np.array([tr[1] for tr in trames])
+        if float(rms.max()) < 0.0001:
+            return self.moment
+        t = np.linspace(0, 1, len(rms))
+        lu = {'loudness_db': float(20 * np.log10(rms.mean() + 1e-09)), 'tendance': float(np.polyfit(t, rms / (rms.mean() + 1e-09), 1)[0]), 'brillance_hz': float(np.mean([tr[2] for tr in trames]))}
+        self.metriques = {k: round(v, 3) for k, v in lu.items()}
+        hist = list(self._hist)
+        self._hist.append(lu)
+        if len(hist) < LECTURES_MIN:
+            return self.moment
+
+        def z(k):
+            v = np.array([h[k] for h in hist])
+            return float((lu[k] - v.mean()) / (v.std() + 1e-09))
+        zl, zt, zb = (z('loudness_db'), z('tendance'), z('brillance_hz'))
+        self.moment = moment_de(section, zl, zt, zb)
+        self.moment_z = {'force': round(zl, 1), 'tendance': round(zt, 1), 'brillance': round(zb, 1)}
+        return self.moment

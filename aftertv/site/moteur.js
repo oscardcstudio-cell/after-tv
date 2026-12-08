@@ -16,6 +16,7 @@ const MODULES_PY = [
   'miroir_web.py',
   'morceau.py',
   'pilote_web.py',
+  'buffer_son.py',
   'motifs.py',
   'matiere.py',
   'groove.py',

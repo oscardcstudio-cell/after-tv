@@ -270,6 +270,7 @@ class Pilote:
     def reagir(self, r: dict) -> list:
         rang = r.get('rang')
         self._ecoute = r.get('ecoute') or {}
+        self._moment = r.get('moment')
         niveaux = [v for v in (r.get('medium'), r.get('aigu')) if v is not None]
         if niveaux and max(niveaux) > SON_DB:
             self._son_t = self._maintenant
@@ -314,7 +315,7 @@ class Pilote:
 
     def infos(self) -> dict:
         lv = self.live
-        return {'bpm': self.bpm, 'mood': self.mood, 'autopilot': self.autopilot, 'in_break': lv.in_break, 'mode': lv.solo_kind or 'drop', 'ecrans': len(lv.columns), 'familles': list(self.familles), 'style_repli': list(self.replis['style']), 'tags': list(self.tags_voulus), 'replis': {k: list(v) for k, v in self.replis.items()}, 'coupes_rapides': self.coupes_rapides, 'partie': self.partie, 'silence': self.silence(), 'outils': {'superposition': lv.superposition, 'rafale': lv.rafale, 'declencheur': lv.trigger, 'respiration': lv.hold_max, 'trails': self.trails, 'paris_trails': dict(self.outils.paris), 'reperes': lv.cues_on, 'fusion_add': self.mode_add, 'dosage': round(self.opacite, 2), 'plans_longs': lv.dominante, 'dominante': lv.columns[0] if lv.dominante and lv.columns and (lv.solo_kind is None) else None, 'sejour_satellites': dict(self.sejour_satellites), 'journal': list(self.journal[-8:])}, 'lien': {'regle': lv.lien(), 'derniere': dict(lv.dernier_lien)}, 'raison': self._raison, 'colonnes': {str(c): lv.etiquettes(c) for c in lv.columns}}
+        return {'bpm': self.bpm, 'mood': self.mood, 'autopilot': self.autopilot, 'in_break': lv.in_break, 'mode': lv.solo_kind or 'drop', 'ecrans': len(lv.columns), 'familles': list(self.familles), 'style_repli': list(self.replis['style']), 'tags': list(self.tags_voulus), 'replis': {k: list(v) for k, v in self.replis.items()}, 'coupes_rapides': self.coupes_rapides, 'partie': self.partie, 'silence': self.silence(), 'moment': getattr(self, '_moment', None), 'outils': {'superposition': lv.superposition, 'rafale': lv.rafale, 'declencheur': lv.trigger, 'respiration': lv.hold_max, 'trails': self.trails, 'paris_trails': dict(self.outils.paris), 'reperes': lv.cues_on, 'fusion_add': self.mode_add, 'dosage': round(self.opacite, 2), 'plans_longs': lv.dominante, 'dominante': lv.columns[0] if lv.dominante and lv.columns and (lv.solo_kind is None) else None, 'sejour_satellites': dict(self.sejour_satellites), 'journal': list(self.journal[-8:])}, 'lien': {'regle': lv.lien(), 'derniere': dict(lv.dernier_lien)}, 'raison': self._raison, 'colonnes': {str(c): lv.etiquettes(c) for c in lv.columns}}
 
     def set_mood(self, mood: str) -> None:
         if mood != 'tout' and mood not in live.MOODS:
@@ -551,10 +552,11 @@ class Pilote:
 
     def _sejour_satellites(self) -> float:
         court, long_ = (SEJOUR_SATELLITES_MESURES, SEJOUR_SATELLITES_MAX_MESURES)
-        if self.live.solo_kind == 'hyper' or self.partie == 'montee':
-            raison, mesures = (self.partie or 'hyper', court)
-        elif self.partie in ('couplet', 'intro'):
-            raison, mesures = (self.partie, long_)
+        moment = getattr(self, '_moment', None)
+        if self.live.solo_kind == 'hyper' or self.partie == 'montee' or moment in ('relance', 'plein', 'montée'):
+            raison, mesures = (moment or self.partie or 'hyper', court)
+        elif moment == 'allégé' or self.partie in ('couplet', 'intro'):
+            raison, mesures = (moment if moment == 'allégé' else self.partie, long_)
         else:
             raison, mesures = ('densité pas encore mesurée', court)
         sejour = self._mesures_s(mesures)

@@ -225,6 +225,8 @@ function installerVisiteur(api) {
         partie_confiance: r.confiance ?? null,
         partie_raison: r.raison ?? null,
         partie_depuis: r.depuis ?? null,
+        moment: r.moment ?? null,
+        moment_z: r.moment_z ?? null,
         niveau_db: niveaux.length ? Math.max(...niveaux) : null,
         source:
           source === 'system' || source === 'tab'
