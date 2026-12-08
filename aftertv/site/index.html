@@ -2303,6 +2303,7 @@
         pV98kick: 'le kick',
         pV98snare: 'la caisse claire',
         pV98hat: 'le charleston',
+        pV98notes: 'les notes de la mélodie',
         pV68: 'loop dominante : {nom}',
         pV68change: 'loop dominante : {nom}, elle vient de changer',
         pV71rythme: 'le rythme vient de passer à {vers}',
@@ -2950,7 +2951,9 @@
         if (lp) r.V52 = lib('pV52', { nom: lp.nom, apres: lp.apres });
         if (o.declencheur)
           r.V98 = lib('pV98', {
-            sur: lib({ hihat: 'pV98hat', snare: 'pV98snare' }[o.declencheur] || 'pV98kick'),
+            sur: lib(
+              { hihat: 'pV98hat', snare: 'pV98snare', notes: 'pV98notes' }[o.declencheur] || 'pV98kick',
+            ),
           });
         if (o.dominante != null || cx.recente('changer'))
           r.V68 = lib(cx.recente('changer') ? 'pV68change' : 'pV68', { nom: nomDominante(e, cx) });

@@ -61,6 +61,7 @@ class Contexte:
     hats: float | None = None
     caisses: float | None = None
     partie: str | None = None
+    melodie: bool | None = None
     kick_manque: bool | None = None
     plein: bool | None = None
     plein_pourquoi: str = ''
@@ -397,6 +398,8 @@ class Pilote:
             voulu, raison = ('snare', f'{quoi} : pas de charleston entendu, la caisse claire reste')
         if voulu == 'snare' and c.caisses is not None and (c.caisses <= CAISSES_RARES):
             voulu, raison = ('kick', f'{quoi} : pas de caisse claire entendue, le kick reste')
+        if c.mode == 'drop' and c.melodie and (m >= kick):
+            voulu, raison = ('notes', f'{quoi} : la mélodie est bien lue, les coupes suivent les notes')
         self._vouloir(ordres, 'declencheur', voulu, c.declencheur, raison)
 
     def _vouloir(self, ordres: list, outil: str, voulu, actuel, pourquoi: str) -> None:

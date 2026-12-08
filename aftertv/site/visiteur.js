@@ -107,6 +107,7 @@ const T = {
   dKick: 'Kick',
   dSnare: 'Snare',
   dHihat: 'Hi-hat',
+  dNotes: 'Notes',
 };
 const svg = (d, taille, cls) =>
   `<svg class="${cls}" viewBox="0 0 24 24" width="${taille}" height="${taille}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -1259,6 +1260,7 @@ function installerVisiteur(api) {
                 ['kick', T.dKick],
                 ['snare', T.dSnare],
                 ['hihat', T.dHihat],
+                ['notes', T.dNotes],
               ].map(([v, nom]) =>
                 el(
                   'button',

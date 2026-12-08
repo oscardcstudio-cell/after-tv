@@ -169,7 +169,7 @@ function capterSysteme({ onglet = false } = {}) {
     monitorTypeSurfaces: 'include',
   });
 }
-const DECLENCHEURS = ['auto', 'kick', 'snare', 'hihat'];
+const DECLENCHEURS = ['auto', 'kick', 'snare', 'hihat', 'notes'];
 const FICHIERS_PYODIDE = [
   'pyodide.asm.wasm',
   'python_stdlib.zip',

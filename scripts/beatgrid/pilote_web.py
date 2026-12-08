@@ -257,7 +257,7 @@ class Pilote:
             self._break_index = beat.index
             self.live.next_break_nearby()
             self.apply_live()
-        coups = {'hihat': 2, 'snare': 1 if beat.beat in (2, 4) else 0}.get(self.live.trigger, 1)
+        coups = {'hihat': 2, 'snare': 1 if beat.beat in (2, 4) else 0, 'notes': 0}.get(self.live.trigger, 1)
         for _ in range(coups):
             step = self.sequencer.on_pulse(self.live.trigger)
             if step is not None:
@@ -277,6 +277,7 @@ class Pilote:
         niveaux = [v for v in (r.get('medium'), r.get('aigu')) if v is not None]
         if niveaux and max(niveaux) > SON_DB:
             self._son_t = self._maintenant
+        self._couper_sur_la_note(self._ecoute.get('note_sure'))
         if rang is None or int(rang) % TEMPS_PAR_MESURE != TEMPS_PAR_MESURE - 1:
             return []
         try:
@@ -312,6 +313,16 @@ class Pilote:
             self._noter('ecoute', action=action, pourquoi=pourquoi)
             joues.append({'action': action, 'pourquoi': pourquoi})
         return joues
+
+    def _couper_sur_la_note(self, note) -> None:
+        if note is None:
+            return
+        avant, self._note_coupee = (getattr(self, '_note_coupee', None), note)
+        if self.live.trigger != 'notes' or note == avant or (not self._live_active) or self.live.in_break:
+            return
+        step = self.sequencer.on_pulse('notes')
+        if step is not None:
+            self._fire(step)
 
     def reagir_js(self, r) -> str:
         return json.dumps(self.reagir(json.loads(r) if isinstance(r, str) else r.to_py()), ensure_ascii=False)
@@ -683,7 +694,7 @@ class Pilote:
     def _contexte(self, beat) -> 'outils_auto.Contexte':
         lv = self.live
         e = getattr(self, '_ecoute', None) or {}
-        return outils_auto.Contexte(index=beat.index, mode=lv.solo_kind or 'drop', ecrans=len(lv.columns), rafale=lv.rafale, declencheur=lv.trigger, respiration=lv.hold_max, reperes=lv.cues_on, masque=self.mode_add, dosage=self.opacite, strobe=0, plans=lv.dominante, trails=self.trails, style=self.mood, hats=e.get('hats'), tempo=self.bpm, partie=self.partie, kick_manque=self._kick_manque(beat.t), plein=e.get('plein'), plein_pourquoi=e.get('plein_pourquoi') or '', monte=e.get('monte'), monte_pourquoi=e.get('monte_pourquoi') or '', a_suspension=bool(lv.suspension_pool), a_hyper=bool(lv.hyper_pool), a_masque=bool(lv.mask_pool))
+        return outils_auto.Contexte(index=beat.index, mode=lv.solo_kind or 'drop', ecrans=len(lv.columns), rafale=lv.rafale, declencheur=lv.trigger, respiration=lv.hold_max, reperes=lv.cues_on, masque=self.mode_add, dosage=self.opacite, strobe=0, plans=lv.dominante, trails=self.trails, style=self.mood, hats=e.get('hats'), tempo=self.bpm, partie=self.partie, kick_manque=self._kick_manque(beat.t), melodie=e.get('melodie_claire'), plein=e.get('plein'), plein_pourquoi=e.get('plein_pourquoi') or '', monte=e.get('monte'), monte_pourquoi=e.get('monte_pourquoi') or '', a_suspension=bool(lv.suspension_pool), a_hyper=bool(lv.hyper_pool), a_masque=bool(lv.mask_pool))
 
     def _kick_manque(self, t: float) -> bool | None:
         kicks = [k for k in getattr(self, '_kicks_t', []) if k <= t]

@@ -274,7 +274,7 @@ function gesteEn(g, nom = (c) => `column ${c}`) {
   } else {
     switch (g.outil) {
       case 'declencheur':
-        quoi = `Cuts follow the ${{ hihat: 'hi-hat', snare: 'snare' }[v] ?? 'kick'}`;
+        quoi = `Cuts follow the ${{ hihat: 'hi-hat', snare: 'snare', notes: 'melody notes' }[v] ?? 'kick'}`;
         break;
       case 'dosage':
         quoi = `Mask opacity ${Math.round(Number(v) * 100)}%`;
@@ -584,7 +584,7 @@ function reglesActives(v, { nom = (c) => `column ${c}`, communs = [] } = {}) {
   if (v.trails > 0)
     r.V99 = `trails at ${Math.round(v.trails * 100)}%${v.paris ? `, ${v.paris.justes} right bets out of ${v.paris.justes + v.paris.faux}` : ''}`;
   if (v.declencheur)
-    r.V98 = `cuts fall on the ${{ hihat: 'hi-hat', snare: 'snare' }[v.declencheur] ?? 'kick'}`;
+    r.V98 = `cuts fall on the ${{ hihat: 'hi-hat', snare: 'snare', notes: 'melody notes' }[v.declencheur] ?? 'kick'}`;
   if (v.dominante != null) r.V68 = `${changeRecent ? 'new ' : ''}dominant loop: ${nom(v.dominante)}`;
   const ch = v.ecoute && v.ecoute.motif_change;
   if (ch && Number.isInteger(v.mesure) && Number.isFinite(ch.mesure) && v.mesure - ch.mesure <= 4) {
@@ -2162,7 +2162,11 @@ async function demarrer() {
         { duration: T, easing: 'linear', fill: 'forwards' },
       );
     }
-    val(mo, 'coupes', { hihat: 'the hi-hat', snare: 'the snare', kick: 'the kick' }[decl]);
+    val(
+      mo,
+      'coupes',
+      { hihat: 'the hi-hat', snare: 'the snare', kick: 'the kick', notes: 'the melody notes' }[decl],
+    );
     defile(
       mo.querySelector('.ticker'),
       journalCourt(v.journal, nomCol, 1)[0]?.en.quoi ?? (S.e ? 'nothing yet' : ''),
@@ -3472,6 +3476,7 @@ async function demarrer() {
             h('span', { class: 'puce', 'data-d': 'kick', text: 'Kick' }),
             h('span', { class: 'puce', 'data-d': 'snare', text: 'Snare' }),
             h('span', { class: 'puce', 'data-d': 'hihat', text: 'Hi-hat' }),
+            h('span', { class: 'puce', 'data-d': 'notes', text: 'Notes' }),
           ),
           h('p', { class: 'discret sejour' }),
         ),

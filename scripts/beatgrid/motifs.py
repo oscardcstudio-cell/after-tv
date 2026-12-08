@@ -15,6 +15,9 @@ RIFF_TEMPS = 8
 RIFF_ACCORD = 7
 RIFF_INCONNUES_MAX = 2
 ACCORD_TENIR = 2
+NOTE_SURE = 0.25
+MELODIE_TEMPS = 8
+MELODIE_SURES = 6
 NOTES = ['la', 'la#', 'si', 'do', 'do#', 'ré', 'ré#', 'mi', 'fa', 'fa#', 'sol', 'sol#']
 
 def _gabarits():
@@ -56,6 +59,7 @@ class Motifs:
         self._silence_depuis = None
         self._silence_retour = None
         self._notes = []
+        self._sures = []
         self._riff_revient = None
         self._accord = None
         self._accord_candidat = None
@@ -128,6 +132,7 @@ class Motifs:
             n = int(np.argmax(c))
         self._notes.append((e['rang'], n))
         self._notes = self._notes[-256:]
+        self._sures = (self._sures + [n if c is not None and max(c) >= NOTE_SURE else None])[-MELODIE_TEMPS:]
         if e['rang'] % TEMPS_PAR_MESURE == TEMPS_PAR_MESURE - 1:
             self._riff()
 
@@ -179,6 +184,10 @@ class Motifs:
             self._accord = nom
             self._accord_candidat = None
 
+    def melodie_claire(self) -> bool:
+        sures = [n for n in self._sures if n is not None]
+        return len(self._sures) >= MELODIE_TEMPS and len(sures) >= MELODIE_SURES and (len(set(sures)) >= 2)
+
     def temps(self, e: dict) -> None:
         self._rythme(e)
         self._silence_net(e)
@@ -193,4 +202,4 @@ class Motifs:
             return ''.join(('x' if k in self._derniere[cle] else '.' for k in range(TEMPS_PAR_MESURE * PAS_PAR_TEMPS)))
         notes = [NOTES[n] if n is not None else '·' for _r, n in self._notes[-SUITE_TEMPS:]]
         derniere = self._notes[-1][1] if self._notes else None
-        return {'motif': self._motif, 'motif_change': self._motif_change, 'pas_kick': ligne('kick'), 'pas_caisse': ligne('caisse'), 'pas_hat': ligne('hat'), 'silence': self._silence, 'silence_depuis': self._silence_depuis, 'silence_retour': self._silence_retour, 'note': NOTES[derniere] if derniere is not None else None, 'suite': ' '.join(notes) if notes else None, 'riff_revient': self._riff_revient, 'accord': self._accord, 'accord_change': self._accord_change}
+        return {'motif': self._motif, 'motif_change': self._motif_change, 'pas_kick': ligne('kick'), 'pas_caisse': ligne('caisse'), 'pas_hat': ligne('hat'), 'silence': self._silence, 'silence_depuis': self._silence_depuis, 'silence_retour': self._silence_retour, 'note': NOTES[derniere] if derniere is not None else None, 'suite': ' '.join(notes) if notes else None, 'riff_revient': self._riff_revient, 'note_sure': NOTES[self._sures[-1]] if self._sures and self._sures[-1] is not None else None, 'melodie_claire': self.melodie_claire(), 'accord': self._accord, 'accord_change': self._accord_change}
