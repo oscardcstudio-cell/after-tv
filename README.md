@@ -136,4 +136,4 @@ If a credit is missing or wrong, open an issue and it will be fixed.
 
 ## License
 
-MIT. See `LICENSE`.
+[PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0). See `LICENSE`. You may use, change and share the code for any noncommercial purpose. Commercial use is not allowed. Versions published before 8 December 2026 remain under the MIT license.

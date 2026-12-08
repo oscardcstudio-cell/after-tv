@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "A web page that cuts video loops live, on the music it hears.",
-  "license": "MIT",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {

@@ -10,7 +10,7 @@ const T = {
   tourner: 'Turn your phone sideways to watch the film.',
   tournerIcone: 'A phone turning from upright to sideways',
   fermer: 'Close',
-  github: 'The code of After TV, open source (MIT)',
+  github: 'The code of After TV, free for noncommercial use',
   touchdesigner: 'After TV as TouchDesigner bricks: break and drop, song parts, auto edit',
   retour: 'Feedback',
   retourAide: 'What went wrong? Say what you were doing, the page adds what it was playing.',
