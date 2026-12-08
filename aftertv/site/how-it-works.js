@@ -112,6 +112,28 @@ function tagSonEn(cle, spec = {}) {
 }
 const RAISONS = [
   [
+    /^mesure (\d+) du (drop|break) \(montage (posé|rapide)\) : (la séquence s'ouvre sur le kick|les coupes tombent sur la caisse claire|fin de phrase, je parie sur la fin, les coupes passent sur le charleston|la mélodie est bien lue, les coupes suivent les notes|pas de charleston entendu, la caisse claire reste)$/,
+    (m, n, p, r, q) =>
+      `bar ${n} of the ${p} (${r === 'posé' ? 'steady' : 'fast'} edit): ${{ "la séquence s'ouvre sur le kick": 'the sequence opens on the kick', 'les coupes tombent sur la caisse claire': 'the cuts land on the snare', 'fin de phrase, je parie sur la fin, les coupes passent sur le charleston': 'end of the phrase, betting on the end: the cuts move to the hi-hat', 'la mélodie est bien lue, les coupes suivent les notes': 'the melody reads clearly: the cuts follow the notes', 'pas de charleston entendu, la caisse claire reste': 'no hi-hat heard: the snare stays' }[q]}`,
+  ],
+  [
+    /^(\d+) mesures de drop, fin de phrase : je parie sur un break long, les traînées montent$/,
+    '$1 bars of drop, end of the phrase: betting on a long break, the trails rise',
+  ],
+  [
+    /^pas de break, le drop continue : pari faux \((\d+) paris? justes? sur (\d+)\)$/,
+    'no break, the drop goes on: wrong bet ($1 of $2 bets right)',
+  ],
+  [
+    /^le break est là : pari juste \((\d+) paris? justes? sur (\d+)\)$/,
+    'the break is here: right bet ($1 of $2 bets right)',
+  ],
+  [
+    /^break après (\d+) mesures de drop, pas vu venir : traînées quand même$/,
+    'break after $1 bars of drop, not seen coming: trails anyway',
+  ],
+  [/^les traînées s'effacent : le break s'installe$/, 'the trails fade: the break settles in'],
+  [
     /^charleston franc \(([\d.]+) par temps\) : le montage le suit (\d+) mesures$/,
     'clear hi-hat ($1 hits per beat): the edit follows it for $2 bars',
   ],
