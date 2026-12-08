@@ -2242,7 +2242,7 @@
         famRiff: 'Riff',
         famMorceau: 'Morceau',
         famMatiere: 'Matière',
-        famVoix: 'Voix et instruments',
+        famVoix: 'Voix, basse et synthés',
         famNotes: 'Notes',
         famGroove: 'Groove',
         famMontee: 'Montée',
@@ -2277,7 +2277,7 @@
         dynamique: 'son {v}',
         tonalite: 'tonalité {t}',
         matiereVide: 'pas encore assez entendu',
-        voixVide: 'ni voix ni instrument entendu',
+        voixVide: 'ni voix, ni basse, ni synthé entendu',
         effMatiere: 'Loops favorisées :',
         effMatiereRien: 'Aucune loop favorisée',
         groupeMesure: "Mesuré, sans effet sur le montage pour l'instant",
@@ -2404,6 +2404,7 @@
       const CLE_EXPERT = 'aftertv.debug.expert';
       const ACCENTS = { aere: 'aéré', reverbere: 'réverbéré', ecrase: 'écrasé' };
       const VOIX_MOTS = { chant: 'voix chantée', parole: 'voix parlée' };
+      const COUCHES_MOTS = { basse: 'basse', synthe1: 'synthé 1', synthe2: 'synthé 2' };
       const lib = (cle2, v = {}) =>
         String(LIBELLES[cle2] ?? cle2).replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));
       const libH = (cle2, v = {}) =>
@@ -2861,7 +2862,7 @@
         );
         const vx = [
           f.voix ? B(VOIX_MOTS[f.voix] || f.voix) : '',
-          (f.instruments || []).map(B).join(', '),
+          (f.instruments || []).map((c) => B(COUCHES_MOTS[c] || c)).join(', '),
         ].filter(Boolean);
         const tv = Object.entries(f.tags_voix || {});
         const pucesV = tv

@@ -3,7 +3,7 @@ import kick as kick_mod
 import sections
 import structure
 ECOUTES = {}
-for _nom, _classe in (('motifs', 'Motifs'), ('matiere', 'Matiere'), ('groove', 'Groove'), ('montee_mix', 'MonteeMix')):
+for _nom, _classe in (('motifs', 'Motifs'), ('matiere', 'Matiere'), ('groove', 'Groove'), ('montee_mix', 'MonteeMix'), ('instruments_son', 'InstrumentsSon')):
     try:
         ECOUTES[_nom] = getattr(__import__(_nom), _classe)
     except Exception:
@@ -96,7 +96,7 @@ class Oreille:
 
         def dans(marques):
             return [round(t - debut, 4) for t in marques if a <= t < b]
-        e = {'rang': self._n, 'debut': debut, 'periode': fin - debut, 'kicks': dans(self._kicks), 'caisses': dans(self._marques['caisses']), 'hats': dans(self._marques['hats']), 'notes': dans(self._marques['notes']), 'grave': grave, 'medium': medium, 'aigu': aigu, 'timbre': timbre, 'chroma': chroma, 'trames': self.bandes.trames(debut, fin)}
+        e = {'rang': self._n, 'debut': debut, 'periode': fin - debut, 'kicks': dans(self._kicks), 'caisses': dans(self._marques['caisses']), 'hats': dans(self._marques['hats']), 'notes': dans(self._marques['notes']), 'grave': grave, 'medium': medium, 'aigu': aigu, 'timbre': timbre, 'chroma': chroma, 'trames': self.bandes.trames(debut, fin), 'chroma_haut': self.bandes.chroma(debut, fin, haut=True)}
         out = {}
         if self.densite is not None:
             self.densite.temps(self._n, len(e['kicks']), len(e['hats']), len(e['caisses']), len(e['notes']))
@@ -114,10 +114,11 @@ class Oreille:
                 out['tags_proposes'] = __import__('matiere').vers_tags(self.ecoutes['matiere'].etat())
             except Exception:
                 pass
+        instruments = out.get('instruments') or []
         if self.voix is not None:
             v = self.voix.etat()
-            out.update(voix=v['voix'], instruments=v['instruments'], voix_niveaux=v['niveaux'])
-            proposes = voix_instruments.vers_tags(v)
+            out.update(voix=v['voix'], voix_niveaux=v['niveaux'])
+            proposes = voix_instruments.vers_tags({'voix': v['voix'], 'instruments': instruments})
             out['tags_matiere'] = out.get('tags_proposes') or {}
             out['tags_voix'] = proposes
             if proposes:

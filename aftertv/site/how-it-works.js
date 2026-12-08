@@ -47,10 +47,9 @@ const MOTS = {
   descend: 'falling',
   chant: 'singing',
   parole: 'speech',
-  piano: 'piano',
-  cordes: 'strings',
-  guitare: 'guitar',
-  cuivres: 'brass',
+  basse: 'bass',
+  synthe1: 'synth 1',
+  synthe2: 'synth 2',
   mineur: 'minor',
   majeur: 'major',
   'passe-bas': 'low-pass',
@@ -390,6 +389,10 @@ function vue(e = {}, r = null, { tempo = null, source = null, pos = null } = {})
     voix: ec.voix ?? null,
     instruments: Array.isArray(ec.instruments) ? ec.instruments : [],
     voixNiveaux: ec.voix_niveaux && typeof ec.voix_niveaux === 'object' ? ec.voix_niveaux : null,
+    couchesNiveaux:
+      ec.instruments_niveaux && typeof ec.instruments_niveaux === 'object' ? ec.instruments_niveaux : null,
+    couchesSeuils:
+      ec.instruments_seuils && typeof ec.instruments_seuils === 'object' ? ec.instruments_seuils : null,
     recherche: e.recherche_titre ?? null,
     morceau:
       e.titre || e.artiste
@@ -2346,14 +2349,10 @@ async function demarrer() {
     );
   }
   const CLASSES_VOIX = [
-    ['chant', 0.08],
-    ['parole', 0.08],
-    ['piano', 0.06],
-    ['cordes', 0.06],
-    ['guitare', 0.06],
-    ['cuivres', 0.06],
+    ['chant', 0.08, 0.4],
+    ['parole', 0.08, 0.4],
   ];
-  const ECHELLE_VOIX = 0.4;
+  const COUCHES = ['basse', 'synthe1', 'synthe2'];
   function majVoix(b) {
     const entendu = v.ecoute && Object.keys(v.ecoute).length > 0;
     const voix = motEn(v.voix);
@@ -2364,38 +2363,41 @@ async function demarrer() {
             h('span', { class: `puce${voix ? ' on' : ''}`, text: voix ? `voice: ${voix}` : 'no voice' }),
             ...(instr.length
               ? instr.map((x) => h('span', { class: 'puce on', text: x }))
-              : [h('span', { class: 'puce', text: 'no instrument heard' })]),
+              : [h('span', { class: 'puce', text: 'no bass or synth' })]),
           ]
         : [h('p', { class: 'vide', text: 'Waiting for the sound.' })],
     );
-    const n = v.voixNiveaux;
-    bloc(b.querySelector('.niveaux-voix'), n ? 'oui' : 'non', () =>
-      n
-        ? CLASSES_VOIX.map(([k, seuil]) =>
+    const n = { ...(v.voixNiveaux || {}), ...(v.couchesNiveaux || {}) };
+    const seuils = v.couchesSeuils || {};
+    const barres = [...CLASSES_VOIX, ...COUCHES.map((k) => [k, Number(seuils[k]) || 0.6, 1])];
+    const aVoir = Object.keys(n).length > 0;
+    bloc(b.querySelector('.niveaux-voix'), aVoir ? 'oui' : 'non', () =>
+      aVoir
+        ? barres.map(([k, seuil, echelle]) =>
             h(
               'div',
-              { class: 'genre', 'data-k': k },
+              { class: 'genre', 'data-k': k, 'data-echelle': echelle },
               h('span', { text: motEn(k) ?? k }),
               h(
                 'span',
                 { class: 'barre' },
                 h('i'),
-                h('span', { class: 'seuil', style: `left:${(seuil / ECHELLE_VOIX) * 100}%` }),
+                h('span', { class: 'seuil', style: `left:${(seuil / echelle) * 100}%` }),
               ),
               h('span', { class: 'pc' }),
             ),
           )
         : [],
     );
-    if (n)
+    if (aVoir)
       b.querySelectorAll('.niveaux-voix .genre').forEach((d) => {
         const x = Number(n[d.dataset.k]) || 0;
-        d.querySelector('.barre i').style.transform = `scaleX(${Math.min(1, x / ECHELLE_VOIX)})`;
+        d.querySelector('.barre i').style.transform = `scaleX(${Math.min(1, x / Number(d.dataset.echelle))})`;
         texte(d.querySelector('.pc'), x.toFixed(2));
       });
     texte(
       b.querySelector('.d-voix'),
-      'Every second, the genre model also scores singing, speech and four families of instruments: piano, strings, guitar and brass. A voice or an instrument counts once it holds a few seconds above its mark, the vertical line on each bar. A voice favors faces and people on screen.',
+      'Every second, the genre model scores singing and speech: a voice counts once it holds a few seconds above its mark, and favors faces and people on screen. Beat by beat, Rien also listens to the sound itself for three layers. Bass: low frequencies that hold between the kicks, not the kick itself. Synth 1: a lead whose notes keep changing. Synth 2: a pad, a chord held steady in the mid range. A layer counts once it holds a few beats above its mark, the vertical line on each bar. A held pad calls slow, wide loops.',
     );
   }
   VUES[1] = () => {
@@ -2573,7 +2575,7 @@ async function demarrer() {
         h(
           'div',
           { class: 'bloc voix-bloc' },
-          titreBloc('Voice and instruments, YAMNet', 'every second'),
+          titreBloc('Voice, bass and synths', 'every second, every beat'),
           h('div', { class: 'puces voix' }),
           h('div', { class: 'niveaux-voix' }),
           h('p', { class: 'discret d-voix' }),

@@ -25,6 +25,7 @@ const MODULES_PY = [
   'montage_ecoute.py',
   'densite.py',
   'voix_instruments.py',
+  'instruments_son.py',
 ];
 const MODULES_AFTERTV = ['reconnait.py'];
 const HOP = 256,

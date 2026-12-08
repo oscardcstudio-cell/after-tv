@@ -124,6 +124,10 @@ test('le vocabulaire du moteur passe en anglais', () => {
   assert.equal(tonaliteEn('C maj'), 'C major');
   assert.equal(motEn('reverbere'), 'reverberant');
   assert.equal(motEn('inconnu'), null);
+  assert.equal(motEn('basse'), 'bass');
+  assert.equal(motEn('synthe1'), 'synth 1');
+  assert.equal(motEn('synthe2'), 'synth 2');
+  assert.equal(motEn('cordes'), null);
   assert.deepEqual(tagSonEn('lignes.lignes', { dans: ['verticales', 'diagonale', 'point de fuite'] }), {
     famille: 'Lines',
     valeur: 'verticals / diagonal / vanishing point',

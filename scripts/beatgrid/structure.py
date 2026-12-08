@@ -579,6 +579,7 @@ GARDER_S = 30.0
 FEN_CHROMA_S = 0.2
 PAS_CHROMA_S = 0.05
 CHROMA_HZ = (80.0, 5000.0)
+CHROMA_HAUT_HZ = (260.0, 5000.0)
 N_TIMBRE = 24
 TIMBRE_HZ = (40.0, 11000.0)
 
@@ -622,6 +623,10 @@ class Bandes:
         notes = np.round(12 * np.log2(np.maximum(f, 1.0) / 440.0)).astype(int) % 12
         self._vers_notes = np.zeros((12, len(f)), dtype=np.float32)
         self._vers_notes[notes[dedans], np.nonzero(dedans)[0]] = 1.0
+        haut = (f >= CHROMA_HAUT_HZ[0]) & (f <= min(CHROMA_HAUT_HZ[1], sr / 2))
+        self._vers_notes_haut = np.zeros((12, len(f)), dtype=np.float32)
+        self._vers_notes_haut[notes[haut], np.nonzero(haut)[0]] = 1.0
+        self._chromas_haut: list[np.ndarray] = []
         self._buf_c = np.zeros(0, dtype=np.float32)
         self._buf_c_t = 0.0
         self._chromas: list[tuple[float, np.ndarray]] = []
@@ -649,11 +654,13 @@ class Bandes:
         while len(self._buf_c) >= self._fen_n:
             spectre = np.abs(np.fft.rfft(self._buf_c[:self._fen_n] * self._fen_c)) ** 2
             self._chromas.append((self._buf_c_t + self._fen_n / 2 / self.sr, self._vers_notes @ spectre))
+            self._chromas_haut.append(self._vers_notes_haut @ spectre)
             self._buf_c = self._buf_c[self._pas_n:]
             self._buf_c_t += self._pas_n / self.sr
         if self._chromas and self._chromas[-1][0] - self._chromas[0][0] > 2 * GARDER_S:
             limite = self._chromas[-1][0] - GARDER_S
-            self._chromas = [c for c in self._chromas if c[0] >= limite]
+            k0 = next((k for k, c in enumerate(self._chromas) if c[0] >= limite))
+            self._chromas, self._chromas_haut = (self._chromas[k0:], self._chromas_haut[k0:])
         if self._lignes and self._lignes[-1][0] - self._lignes[0][0] > 2 * GARDER_S:
             limite = self._lignes[-1][0] - GARDER_S
             garde = [k for k, ligne in enumerate(self._lignes) if ligne[0] >= limite]
@@ -680,8 +687,11 @@ class Bandes:
         norme = (FEN / 2) ** 2
         return [(round(ligne[0], 4), [round(_db(float(v) / norme), 1) for v in self._timbres[k]]) for k, ligne in enumerate(self._lignes) if debut <= ligne[0] < fin]
 
-    def chroma(self, debut: float, fin: float) -> list | None:
-        dedans = [c for t, c in self._chromas if debut <= t < fin]
+    def chroma(self, debut: float, fin: float, haut: bool=False) -> list | None:
+        if haut:
+            dedans = [c for (t, _), c in zip(self._chromas, self._chromas_haut) if debut <= t < fin]
+        else:
+            dedans = [c for t, c in self._chromas if debut <= t < fin]
         if not dedans:
             return None
         v = np.mean(dedans, axis=0)
