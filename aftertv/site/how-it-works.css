@@ -2516,6 +2516,15 @@ body {
   letter-spacing: 0.08em;
   font-variant-numeric: tabular-nums;
 }
+.r-toutes .criteres li {
+  transition: border-color 0.2s;
+}
+.r-toutes .criteres li.vif {
+  border-color: var(--ink);
+}
+.r-toutes .r-texte {
+  color: var(--ink-muted);
+}
 .exemples {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));

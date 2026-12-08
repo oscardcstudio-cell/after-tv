@@ -4163,6 +4163,30 @@ async function demarrer() {
             h('p', { class: 'r-maintenant', hidden: true }),
           ),
         ),
+        h(
+          'div',
+          { class: 'bloc r-toutes' },
+          titreBloc('All the rules', `${REGLES.length}`),
+          h(
+            'ol',
+            { class: 'criteres' },
+            [...REGLES]
+              .sort((a, b) => a.n.slice(1) - b.n.slice(1))
+              .map((r) =>
+                h(
+                  'li',
+                  { 'data-n': r.n },
+                  h('span', { class: 'rn', text: r.n }),
+                  h(
+                    'span',
+                    null,
+                    h('b', { text: r.titre }),
+                    h('span', { class: 'r-texte', text: ` ${r.regle}` }),
+                  ),
+                ),
+              ),
+          ),
+        ),
       );
       montrer(0);
       setInterval(
@@ -4189,6 +4213,9 @@ async function demarrer() {
         'vif',
         VITRINE[k].regles.some((n2) => joue[n2] != null),
       ),
+    );
+    el.querySelectorAll('.r-toutes li').forEach((li) =>
+      li.classList.toggle('vif', joue[li.dataset.n] != null),
     );
     const n = VITRINE[R11.i].regles.find((x) => joue[x] != null);
     const mt = el.querySelector('.r-maintenant');
