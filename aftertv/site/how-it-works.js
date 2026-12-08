@@ -552,6 +552,30 @@ const REGLES = [
     regle:
       'The autopilot never plays hyper while a break lasts. A hyper already running stops when the break arrives.',
   },
+  {
+    n: 'V106',
+    titre: 'The edit remembers across visits',
+    regle:
+      'Your browser keeps what the edit has already shown: how often each loop played, how long it stayed on screen, and which ones are still waiting their turn. Next visit, the edit picks up from there instead of starting from zero, so the least-shown loops still come first. Loops from the same folder count as one film for the cap, so five loops of one film are no longer five films. Private browsing starts from zero every time.',
+  },
+  {
+    n: 'V107',
+    titre: 'No face to open the show',
+    regle:
+      'The edit no longer opens on a face. The first drop does not force one, and the first chapter starts on figurative images. From the second drop on, faces come back, and one shows up at least every 32 bars. A face is any loop whose main subject is a face, wherever it comes from.',
+  },
+  {
+    n: 'V108',
+    titre: 'Three screens: two blend, one hides',
+    regle:
+      'With three screens, the three loops take turns, each at full opacity. When loops are layered, only two blend and the third hides. All three blend together only if they share the same composition and each one is dimmer than 0.30 on the brightness scale. A loop that has not been measured does not count as safe.',
+  },
+  {
+    n: 'V109',
+    titre: 'The loops follow the melody',
+    regle:
+      'In a drop, when the melody is read clearly, a loop changes on every note that changes, instead of on the snare or the hi-hat. Clearly means 6 solid notes in the last 8 beats, at least two of them different: a held note is not a melody. The drop still opens on the kick, and a break keeps its breathing room. "Notes" is also an option in "Cuts on", to set it by hand.',
+  },
 ];
 const NOMS_SOURCE = {
   system: 'computer sound',
