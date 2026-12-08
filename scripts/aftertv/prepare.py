@@ -48,6 +48,8 @@ def retenu(tag: dict, path: str, avec_nsfw: bool=False) -> str | None:
         return 'pas une vidéo'
     if not avec_nsfw and (tag.get('nsfw') or theme(path) in THEMES_PRIVES):
         return 'nsfw'
+    if tag.get('hors_site'):
+        return 'hors site'
     return None
 
 def cle_source(path: str) -> str | None:

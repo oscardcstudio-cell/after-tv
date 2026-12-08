@@ -115,6 +115,19 @@ def construit_soirees(dossier: str, manifeste: dict | None, source: str=SOIREES)
         faites.append(nom)
     return faites
 
+def retire_hors_site(manifeste: dict | None, tags_path: str | None=None) -> dict | None:
+    if not manifeste:
+        return manifeste
+    try:
+        with open(tags_path or os.path.join(REPO, 'scripts', 'beatgrid', 'tags.json'), encoding='utf-8') as fh:
+            clips = json.load(fh).get('clips', {})
+    except (OSError, ValueError):
+        return manifeste
+    dehors = {t['column'] for t in clips.values() if isinstance((t or {}).get('column'), int) and (t.get('nsfw') or t.get('hors_site'))}
+    manifeste = dict(manifeste)
+    manifeste['loops'] = [l for l in manifeste.get('loops', []) if l.get('colonne') not in dehors]
+    return manifeste
+
 def ajoute_tons(manifeste: dict | None, tags_path: str | None=None) -> dict | None:
     if not manifeste:
         return manifeste
@@ -154,7 +167,7 @@ def etape_page(etat, lancer=subprocess.run, ouvrir=urllib.request.urlopen):
     except RuntimeError as e:
         if not deja(e):
             raise
-    manifeste = ajoute_tons(lis_manifeste(etat.get('medias'), ouvrir))
+    manifeste = ajoute_tons(retire_hors_site(lis_manifeste(etat.get('medias'), ouvrir)))
     etat['loops_en_ligne'] = len((manifeste or {}).get('loops', []))
     with tempfile.TemporaryDirectory() as d:
         construit_page(d, etat, manifeste)

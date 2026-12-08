@@ -119,3 +119,8 @@ def test_les_loops_hd_en_ligne_portent_video_hd(tmp_path):
     loops = {'aa': {'id': 'aa'}, 'cc': {'id': 'cc', 'video_hd': 'loops_hd/cc.mp4'}}
     P.marque_hd(loops, P.lis_hd(str(f)))
     assert loops['aa']['video_hd'] == 'loops_hd/aa.mp4' and 'video_hd' not in loops['cc']
+
+def test_une_loop_hors_site_reste_dehors_sans_etre_nsfw():
+    assert P.retenu({'hors_site': True}, 'x/street/a.mov') == 'hors site'
+    assert P.retenu({'hors_site': True}, 'x/street/a.mov', avec_nsfw=True) == 'hors site'
+    assert P.retenu({}, 'x/street/a.mov') is None

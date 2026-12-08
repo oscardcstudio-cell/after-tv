@@ -174,7 +174,10 @@ const MICRO = () => {
     return new AudioContext().createMediaStreamDestination().stream;
   };
 };
-async function nouvellePage(viewport = { width: 1280, height: 720 }, { telephone = false, sansCapture = false } = {}) {
+async function nouvellePage(
+  viewport = { width: 1280, height: 720 },
+  { telephone = false, sansCapture = false } = {},
+) {
   const ctx = await navigateur.newContext({
     viewport,
     permissions: ['clipboard-read', 'clipboard-write'],
@@ -210,7 +213,8 @@ async function nouvellePage(viewport = { width: 1280, height: 720 }, { telephone
   const page = await ctx.newPage();
   page.on('pageerror', (e) => erreurs.push(String(e)));
   await page.goto(PAGE);
-  if (telephone || sansCapture) await page.waitForFunction(() => !!window.__visiteur, null, { timeout: 15e3 });
+  if (telephone || sansCapture)
+    await page.waitForFunction(() => !!window.__visiteur, null, { timeout: 15e3 });
   else await page.waitForFunction(() => window.__visiteur?.moteurPret?.(), null, { timeout: 15e3 });
   return { ctx, page };
 }
@@ -457,7 +461,7 @@ try {
     await ctx.close();
   }
   {
-    const { ctx, page } = await nouvellePage(undefined, { sansCapture: true });
+    const { ctx, page } = await nouvellePage(void 0, { sansCapture: true });
     const bouton = page.locator('#entree-lien [data-coller]');
     await page.waitForTimeout(3e3);
     verifie(

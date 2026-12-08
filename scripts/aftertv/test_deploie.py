@@ -137,3 +137,13 @@ def test_ajoute_tons_au_manifeste(tmp_path):
     assert m['loops'][0]['ton'] == [0.412, 0.2]
     assert 'ton' not in m['loops'][1] and 'ton' not in m['loops'][2]
     assert D.ajoute_tons(None, str(tags)) is None
+
+def test_la_publication_retire_les_loops_nsfw_ou_hors_site_de_tags_json(tmp_path):
+    import json as _json
+    tags = tmp_path / 'tags.json'
+    tags.write_text(_json.dumps({'clips': {'a.mov': {'column': 1, 'nsfw': 1}, 'b.mov': {'column': 2, 'nsfw': 0, 'hors_site': True}, 'c.mov': {'column': 3, 'nsfw': 0}}}), encoding='utf-8')
+    m = {'version': 1, 'loops': [{'colonne': 1}, {'colonne': 2}, {'colonne': 3}, {'colonne': 4}]}
+    sortie = D.retire_hors_site(m, str(tags))
+    assert [l['colonne'] for l in sortie['loops']] == [3, 4]
+    assert len(m['loops']) == 4, "le manifeste lu n'est pas modifié en place"
+    assert D.retire_hors_site(None, str(tags)) is None
