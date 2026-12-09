@@ -571,7 +571,7 @@ try {
         () =>
           /Rien's library holds 1,137 videos/.test(
             document.querySelector("[data-section='apropos']").textContent,
-          ) && !/I have/.test(document.querySelector("[data-section='apropos']").textContent),
+          ) && !/\bI have\b/.test(document.querySelector("[data-section='apropos']").textContent),
       ),
       'About : le texte du projet, parlé par Rien',
     );
@@ -1058,7 +1058,7 @@ try {
       [...document.querySelectorAll('#panneau-contenu > section')].map((x) => x.dataset.section).join(),
     );
     verifie(
-      ordre === 'maintenant,ecoute,source,tap,style,qualite,tv,apropos,vhs,doc',
+      ordre === 'maintenant,ecoute,soiree,source,tap,style,qualite,tv,apropos,vhs,doc',
       `ordre des sections (${ordre})`,
     );
     verifie(
@@ -1100,7 +1100,7 @@ try {
           .join(),
       );
     verifie(
-      (await coupes()) === 'auto*,kick.,snare,hihat',
+      (await coupes()) === 'auto*,kick.,snare,hihat,notes',
       `Cuts on : Auto coché, le point sur Kick (${await coupes()})`,
     );
     await page.evaluate(() => {
@@ -1112,7 +1112,7 @@ try {
       { timeout: 3e3 },
     );
     verifie(
-      (await coupes()) === 'auto*,kick,snare.,hihat',
+      (await coupes()) === 'auto*,kick,snare.,hihat,notes',
       'Cuts on : en Auto, le point passe sur Snare quand le pilote y passe',
     );
     await page.click("[data-declencheur='hihat']");

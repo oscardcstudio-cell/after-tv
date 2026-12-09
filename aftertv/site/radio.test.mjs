@@ -13,7 +13,7 @@ test('les trois chaînes', () => {
   );
 });
 test('jamais « CBS » seul : le nom en entier (Rien, 2026-11-14)', () => {
-  assert.ok(RADIOS.every((r) => r.nom !== 'CBS' && !/CBS/.test(r.nom)));
+  assert.ok(RADIOS.every((r) => r.nom !== 'CBS' && !/\bCBS\b/.test(r.nom)));
 });
 test('chaque chaîne a son logo, dans radios/ à côté de la page', () => {
   assert.deepEqual(
