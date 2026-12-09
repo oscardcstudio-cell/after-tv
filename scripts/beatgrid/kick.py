@@ -1,3 +1,4 @@
+import bisect
 import collections
 import math
 import numpy as np
@@ -21,6 +22,36 @@ HIHAT = {'lo_hz': 6000.0, 'hi_hz': 12000.0, 'flux_mult': 2.0, 'dead_time': 0.06,
 CAISSE = {'lo_hz': 1500.0, 'hi_hz': 5000.0, 'flux_mult': 2.0, 'dead_time': 0.08, 'gate': 0.05, 'pointe': 0.0}
 NOTES = {'lo_hz': 300.0, 'hi_hz': 1500.0, 'flux_mult': 2.0, 'dead_time': 0.08, 'gate': 0.05, 'pointe': 0.0}
 
+class _Historique(list):
+
+    def __init__(self, valeurs=()):
+        super().__init__()
+        self._triees: list[float] = []
+        self._nan = 0
+        for v in valeurs:
+            self.ajoute(v)
+
+    def ajoute(self, v: float) -> None:
+        self.append(v)
+        if v != v:
+            self._nan += 1
+        else:
+            bisect.insort(self._triees, v)
+        if len(self) > HISTORY:
+            vieux = self.pop(0)
+            if vieux != vieux:
+                self._nan -= 1
+            else:
+                del self._triees[bisect.bisect_left(self._triees, vieux)]
+
+    def mediane(self) -> float:
+        if self._nan or len(self._triees) != len(self):
+            return float(np.median(self))
+        n = len(self._triees)
+        if n % 2:
+            return self._triees[n // 2]
+        return (self._triees[n // 2 - 1] + self._triees[n // 2]) / 2.0
+
 class KickDetector:
 
     def __init__(self, sr: int=SR, dead_time: float=0.25, lo_hz: float=LO_HZ, hi_hz: float=HI_HZ, flux_mult: float=FLUX_MULT, gate: float | None=None, pointe: float | None=None):
@@ -35,8 +66,8 @@ class KickDetector:
         self._band = (freqs >= lo_hz) & (freqs <= min(hi_hz, sr / 2))
         self._buf = np.zeros(0, dtype=np.float32)
         self._buf_t = 0.0
-        self._history: list[float] = []
-        self._flux_history: list[float] = []
+        self._history = _Historique()
+        self._flux_history = _Historique()
         self._prev_spectrum = None
         self._peak = 0.0
         self._last_kick = -1000000000.0
@@ -56,7 +87,7 @@ class KickDetector:
             self._armed = True
             self._last_kick = -1000000000.0
             if gap > STALE_AFTER:
-                self._history = []
+                self._history = _Historique()
         if len(self._buf) == 0:
             self._buf_t = t0
         self._buf = np.concatenate([self._buf, block])
@@ -75,22 +106,20 @@ class KickDetector:
             if len(self._flux_history) < HISTORY // 2:
                 threshold = float('inf')
             else:
-                threshold = float(np.median(self._flux_history) * self.flux_mult)
+                threshold = float(self._flux_history.mediane() * self.flux_mult)
             self._peak = max(energy, self._peak * PEAK_DECAY)
             porte = GATE if self._gate is None else self._gate
             pointe = POINTE if self._pointe is None else self._pointe
             gated = energy > porte * self._peak
-            if pointe and self._history and (energy < pointe * float(np.median(self._history))):
+            if pointe and self._history and (energy < pointe * float(self._history.mediane())):
                 gated = False
             if gated and self._is_onset(flux, threshold) and (t - self._last_kick >= self.dead_time):
                 self._last_kick = t
                 kicks.append(t)
             self.energies.append((t, energy, porte * self._peak))
             self.flux_rows.append((t, flux, threshold, energy, self._peak))
-            self._history.append(energy)
-            self._history = self._history[-HISTORY:]
-            self._flux_history.append(flux)
-            self._flux_history = self._flux_history[-HISTORY:]
+            self._history.ajoute(energy)
+            self._flux_history.ajoute(flux)
             offset += HOP
         self._buf = self._buf[offset:]
         self._buf_t += offset / self.sr
