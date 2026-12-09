@@ -88,8 +88,8 @@ const T = {
   carteBloquee:
     'The sound card input is blocked or missing. Allow the microphone in the address bar of your browser, plug the card in, or listen to Intergalactic FM instead.',
   sAucune: 'Off',
-  touchesTap: 'F fullscreen · Space tap · P panel · Esc close',
-  touches: 'F fullscreen · P panel · Esc close',
+  touchesTap: 'F fullscreen · Space tap · O panel · Esc close',
+  touches: 'F fullscreen · O panel · Esc close',
   lienColler: 'Paste a link',
   lienServices: 'Paste a YouTube, SoundCloud, Spotify, Mixcloud or Apple Music link.',
   lienVide: 'The clipboard is empty. Copy a link first.',

@@ -543,6 +543,8 @@ try {
     await page.keyboard.press('o');
     await page.waitForTimeout(450);
     verifie(await visible(page, '#panneau'), "O : le panneau s'ouvre");
+    const aide = await page.textContent('#panneau .touches');
+    verifie(/\bO panel\b/.test(aide) && !/\bP panel\b/.test(aide), `aide du volet : « O panel » (${aide})`);
     verifie(
       (await page.textContent('#panneau-titre')) === 'A - T' &&
         (await visible(page, "[data-section='maintenant']")),

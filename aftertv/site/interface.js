@@ -48,7 +48,7 @@ const T = {
     'Vol.1 Nature · Vol.2 City · Vol.3 Riot · Vol.4 Cinema · Vol.6 War · Vol.8 Cyber · Vol.9 Space · Vol.10 Music Videos · Vol.11 House',
   lien: 'Read more about After TV',
   commentCaMarche: 'How it works →',
-  touches: 'F fullscreen · P panel · Esc close',
+  touches: 'F fullscreen · O panel · Esc close',
   panneauOuvrir: 'Open the After TV panel',
   panneauFermer: 'Close the After TV panel',
   debugOuvrir: 'Open the debug console',
