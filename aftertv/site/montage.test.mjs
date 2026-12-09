@@ -210,3 +210,38 @@ console.log('humeur des familles : ok');
   );
 }
 console.log('montage V52 V83 V84 ok');
+{
+  const lib = [
+    L(1, 1, 'a', { mood: 'house' }),
+    L(2, 2, 'a', { mood: 'house' }),
+    L(3, 3, 'a', { mood: 'house' }),
+    L(4, 4, 'a', { mood: 'techno' }),
+    L(5, 5, 'a', { mood: 'techno' }),
+  ];
+  for (const place of [0, 1]) {
+    const m3 = new MontageSeul(lib, { mood: 'tout', hasard: () => 0.5 });
+    m3.pas(0);
+    const garde = lib[0],
+      sort = lib[3];
+    m3.paire =
+      place === 0
+        ? [
+            { loop: sort, t: 0 },
+            { loop: garde, t: 0 },
+          ]
+        : [
+            { loop: garde, t: 0 },
+            { loop: sort, t: 0 },
+          ];
+    m3.setMood('house');
+    m3.pas(100);
+    const ids = m3.paire.map((s) => s.loop.id);
+    assert.ok(!ids.includes(sort.id), `mood house : la techno sort au pas suivant (place ${place} : ${ids})`);
+    assert.ok(ids.includes(garde.id), `mood house : la house déjà là reste (place ${place} : ${ids})`);
+    assert.equal(
+      m3.paire.findIndex((s) => s.loop.id === garde.id),
+      0,
+      'celle qui reste est la première de la paire',
+    );
+  }
+}

@@ -543,6 +543,8 @@ try {
     await page.keyboard.press('o');
     await page.waitForTimeout(450);
     verifie(await visible(page, '#panneau'), "O : le panneau s'ouvre");
+    const aide = await page.textContent('#panneau .touches');
+    verifie(/\bO panel\b/.test(aide) && !/\bP panel\b/.test(aide), `aide du volet : « O panel » (${aide})`);
     verifie(
       (await page.textContent('#panneau-titre')) === 'A - T' &&
         (await visible(page, "[data-section='maintenant']")),
@@ -571,7 +573,7 @@ try {
         () =>
           /Rien's library holds 1,137 videos/.test(
             document.querySelector("[data-section='apropos']").textContent,
-          ) && !/I have/.test(document.querySelector("[data-section='apropos']").textContent),
+          ) && !/\bI have\b/.test(document.querySelector("[data-section='apropos']").textContent),
       ),
       'About : le texte du projet, parlé par Rien',
     );
@@ -769,6 +771,42 @@ try {
     verifie(
       await page.evaluate(() => document.getElementById('vhs').hidden),
       'VHS éteint : le film revient tel quel',
+    );
+    const course = await page.evaluate(async () => {
+      const allume2 = window.__interface.vhsAutomatique(true);
+      await window.__interface.vhsAutomatique(false);
+      const ok = await allume2;
+      await new Promise((r) => setTimeout(r, 300));
+      return {
+        ok,
+        cache: document.getElementById('vhs').hidden,
+        sw: document.getElementById('switch-vhs').getAttribute('aria-checked'),
+        rapide: window.__interface.vhs().assezRapide,
+      };
+    });
+    verifie(
+      course.ok === false && course.cache && course.sw === 'false',
+      `VHS automatique éteint pendant son chargement : il ne s'allume pas après coup (${JSON.stringify(course)})`,
+    );
+    const debugAvant = await page.evaluate(() => document.getElementById('debug').hidden);
+    await page.keyboard.press('Control+d');
+    await page.waitForTimeout(150);
+    verifie(
+      (await page.evaluate(() => document.getElementById('debug').hidden)) === debugAvant,
+      'Ctrl+D : la console debug ne bouge pas',
+    );
+    const tenue = await page.evaluate(() => {
+      const etats = [];
+      for (const repeat of [false, true, true]) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', repeat, bubbles: true }));
+        etats.push(document.documentElement.classList.contains('titre-fixe'));
+      }
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true }));
+      return etats;
+    });
+    verifie(
+      tenue[0] === tenue[1] && tenue[1] === tenue[2],
+      `touche P tenue : le titre fixe ne bascule qu'une fois (${JSON.stringify(tenue)})`,
     );
     await page.click('#switch-hd');
     verifie(
@@ -1058,7 +1096,7 @@ try {
       [...document.querySelectorAll('#panneau-contenu > section')].map((x) => x.dataset.section).join(),
     );
     verifie(
-      ordre === 'maintenant,ecoute,source,tap,style,qualite,tv,apropos,vhs,doc',
+      ordre === 'maintenant,ecoute,soiree,source,tap,style,qualite,tv,apropos,vhs,doc',
       `ordre des sections (${ordre})`,
     );
     verifie(
@@ -1100,7 +1138,7 @@ try {
           .join(),
       );
     verifie(
-      (await coupes()) === 'auto*,kick.,snare,hihat',
+      (await coupes()) === 'auto*,kick.,snare,hihat,notes',
       `Cuts on : Auto coché, le point sur Kick (${await coupes()})`,
     );
     await page.evaluate(() => {
@@ -1112,7 +1150,7 @@ try {
       { timeout: 3e3 },
     );
     verifie(
-      (await coupes()) === 'auto*,kick,snare.,hihat',
+      (await coupes()) === 'auto*,kick,snare.,hihat,notes',
       'Cuts on : en Auto, le point passe sur Snare quand le pilote y passe',
     );
     await page.click("[data-declencheur='hihat']");
@@ -1574,6 +1612,30 @@ try {
     verifie(
       (await srcCouche1(page)).includes('b.webm'),
       "recoisVisiteur : la veille d'index.html ne passe pas devant",
+    );
+    await page.evaluate(
+      ([e]) => window.afterTV.recoisVisiteur(e),
+      [ETAT(2, 'Beta', { outils: { trails: 0.8 } })],
+    );
+    await page
+      .waitForFunction(() => document.getElementById('trails')?.classList.contains('on'), null, {
+        timeout: 3e3,
+      })
+      .catch(() => {});
+    verifie(
+      await page.evaluate(() => {
+        const t = document.getElementById('trails');
+        return !!t && !t.hidden && t.classList.contains('on');
+      }),
+      "traînées : posées par l'état du visiteur",
+    );
+    await page.waitForTimeout(5e3);
+    verifie(
+      await page.evaluate(() => {
+        const t = document.getElementById('trails');
+        return t.hidden && !t.classList.contains('on');
+      }),
+      "traînées : la veille reprend, elles s'effacent",
     );
     for (let i = 0; i < 3; i++) {
       liaison.send(JSON.stringify(ETAT(3, 'Gamma')));

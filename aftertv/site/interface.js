@@ -48,7 +48,7 @@ const T = {
     'Vol.1 Nature · Vol.2 City · Vol.3 Riot · Vol.4 Cinema · Vol.6 War · Vol.8 Cyber · Vol.9 Space · Vol.10 Music Videos · Vol.11 House',
   lien: 'Read more about After TV',
   commentCaMarche: 'How it works →',
-  touches: 'F fullscreen · P panel · Esc close',
+  touches: 'F fullscreen · O panel · Esc close',
   panneauOuvrir: 'Open the After TV panel',
   panneauFermer: 'Close the After TV panel',
   debugOuvrir: 'Open the debug console',
@@ -556,7 +556,7 @@ function ecouterGestes() {
       }
       return;
     }
-    if (!enLecture()) return;
+    if (!enLecture() || e.repeat) return;
     if (e.key === 'f' || e.key === 'F') {
       e.preventDefault();
       basculerPleinEcran();
@@ -789,12 +789,14 @@ async function basculeVhs(v = !vhsDemande, { duree: duree2 = 0 } = {}) {
   annoncerVhs();
   return ok;
 }
+let jetonVhsAuto = 0;
 async function vhsAutomatique(allumer) {
   const e = effetVhs();
   if (!e) return false;
+  const ici = ++jetonVhsAuto;
   if (allumer) {
     await e.charger();
-    if (!e.assezRapide || vhsDemande) return false;
+    if (ici !== jetonVhsAuto || !e.assezRapide || vhsDemande) return false;
     vhsAuto = await e.allumer();
     annoncerVhs();
     return vhsAuto;

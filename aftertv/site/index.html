@@ -1973,6 +1973,7 @@
         document.body.classList.remove('direct');
         document.body.classList.toggle('silence', silenceVisiteur);
         origineEtat = 'veille';
+        trails?.regler(0);
         affiche(montage.pas(Date.now()));
       }, 100);
       const HD_MONTE = 12,
@@ -3441,7 +3442,8 @@
       setInterval(rendDebug, 250);
       boutonDebug.onclick = () => basculeDebug();
       addEventListener('keydown', (ev) => {
-        if (ev.key === 'd' || ev.key === 'D') basculeDebug();
+        if ((ev.key === 'd' || ev.key === 'D') && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.repeat)
+          basculeDebug();
       });
       if (q.has('debug')) basculeDebug(true);
       document

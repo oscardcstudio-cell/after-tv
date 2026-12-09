@@ -85,3 +85,66 @@ test('pixels lisibles : même origine, ou R2 pour le site public seulement', () 
   assert.equal(vhsPossible(r2, page('http://localhost:8765/')), false, 'la page du dashboard ne change pas');
   assert.equal(vhsPossible('./', page('http://127.0.0.1:5000/index.html')), true);
 });
+function fauxNavigateur() {
+  const avant = {};
+  const pose = (nom, v) => {
+    avant[nom] = Object.getOwnPropertyDescriptor(globalThis, nom);
+    Object.defineProperty(globalThis, nom, { value: v, configurable: true, writable: true });
+  };
+  const canvas = () => ({ hidden: false, width: 0, height: 0, setAttribute() {}, getContext: () => ({}) });
+  let charge;
+  const arrive = new Promise((ok) => {
+    charge = ok;
+  });
+  const images = [];
+  pose('document', { createElement: canvas, body: { append() {} } });
+  pose('innerWidth', 640);
+  pose('innerHeight', 360);
+  pose('fetch', async () => ({ ok: false }));
+  pose('WebAssembly', { compileStreaming: () => arrive });
+  pose(
+    'Worker',
+    class {
+      postMessage(m) {
+        queueMicrotask(() => this.onmessage({ data: m.module ? { pret: true } : { calcul: 1 } }));
+      }
+    },
+  );
+  const urlAvant = URL.createObjectURL;
+  URL.createObjectURL = () => 'blob:faux';
+  pose('requestAnimationFrame', (f) => {
+    images.push(f);
+    return images.length;
+  });
+  pose('cancelAnimationFrame', (id) => {
+    images[id - 1] = null;
+  });
+  return {
+    charge: () => charge({}),
+    boucles: () => images.filter(Boolean).length,
+    rendre() {
+      URL.createObjectURL = urlAvant;
+      for (const [n, d] of Object.entries(avant)) {
+        if (d) Object.defineProperty(globalThis, n, d);
+        else delete globalThis[n];
+      }
+    },
+  };
+}
+test("VHS éteint pendant son chargement : il ne s'allume pas une fois chargé", async () => {
+  const { creerVhs } = await import('./vhs.js');
+  const nav = fauxNavigateur();
+  try {
+    const vhs = creerVhs({ couches: () => [] });
+    const demande = vhs.allumer();
+    vhs.eteindre();
+    nav.charge();
+    assert.equal(await demande, false, "la demande périmée dit qu'elle n'a rien allumé");
+    assert.equal(vhs.allume, false);
+    assert.equal(nav.boucles(), 0, "aucune boucle d'affichage ne tourne");
+    assert.equal(await vhs.allumer(), true, "rallumé ensuite : il s'allume");
+    assert.equal(vhs.allume, true);
+  } finally {
+    nav.rendre();
+  }
+});

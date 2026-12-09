@@ -252,8 +252,12 @@ class MontageSeul {
       if (this.dernier == null) this.dernier = t;
       while (this.paire.length < 2 && this._entre(this.paire[0]?.loop ?? null, t)) {}
     } else if (t - this.dernier >= this.sejourMs) {
-      const sortie = this.paire.shift();
-      if (!this._entre(this.paire[0].loop, t)) this.paire.unshift(sortie);
+      const i = Math.max(
+        0,
+        this.paire.findIndex((s) => !this.pool.includes(s.loop)),
+      );
+      const [sortie] = this.paire.splice(i, 1);
+      if (!this._entre(this.paire[0].loop, t)) this.paire.splice(i, 0, sortie);
       this.dernier = t;
     }
     const temps = Math.floor(t / (6e4 / this.bpm));

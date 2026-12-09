@@ -2,6 +2,7 @@ import json
 import os
 import sys
 import threading
+import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -57,6 +58,29 @@ def test_le_serveur_sert_la_liste_les_octets_demandes_et_enregistre(tmp_path):
             assert False
         except urllib.error.HTTPError as e:
             assert e.code == 404
+    finally:
+        srv.shutdown()
+
+def test_le_serveur_borne_les_plages_comme_un_navigateur_les_demande(tmp_path):
+    srv = ThreadingHTTPServer(('127.0.0.1', 0), T.fabrique(dossier(tmp_path), str(tmp_path / 'tags.json')))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f'http://127.0.0.1:{srv.server_address[1]}/video/a.mp4'
+
+    def lit(plage, methode='GET'):
+        r = urllib.request.urlopen(urllib.request.Request(base, headers={'Range': plage}, method=methode))
+        return (r.status, r.headers.get('Content-Range'), r.headers.get('Content-Length'), r.read())
+    try:
+        assert lit('bytes=95-499999') == (206, 'bytes 95-99/100', '5', b'56789')
+        assert lit('bytes=-3') == (206, 'bytes 97-99/100', '3', b'789')
+        assert lit('bytes=-500') == (200, None, '100', b'0123456789' * 10)
+        assert lit('bytes=0-') == (200, None, '100', b'0123456789' * 10)
+        assert lit('bytes=90-', 'HEAD') == (206, 'bytes 90-99/100', '10', b'')
+        for hors in ('bytes=100-', 'bytes=-0'):
+            try:
+                lit(hors)
+                assert False, hors
+            except urllib.error.HTTPError as e:
+                assert e.code == 416 and e.headers.get('Content-Range') == 'bytes */100'
     finally:
         srv.shutdown()
 

@@ -123,7 +123,7 @@ async function lireManifeste(medias, local, aCote = null) {
       }
     } catch {}
   }
-  const enLigne = new URL('manifest.json', medias).href;
+  const enLigne = new URL('manifest.json', new URL(medias, location.href)).href;
   try {
     const r = await fetch(enLigne, { cache: 'no-store' });
     if (r.ok) return { adresse: enLigne, texte: await r.text() };

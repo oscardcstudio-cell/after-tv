@@ -448,6 +448,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (!enLecture()) return;
+  if (e.repeat && e.key !== ' ' && e.code !== 'Space') return;
   if (e.key === 'f' || e.key === 'F') {
     e.preventDefault();
     basculerPleinEcran();

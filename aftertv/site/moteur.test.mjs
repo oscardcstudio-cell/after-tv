@@ -75,3 +75,34 @@ test('niveauRms : le silence est sous le seuil du son (0.003), une musique au-de
   const musique = Float32Array.from({ length: 1024 }, (_, i) => 0.2 * Math.sin(i / 5));
   assert.ok(niveauRms(musique) > 0.1);
 });
+test('lireManifeste : un `medias` relatif ("/m/") se lit par rapport à la page, comme le film', async () => {
+  const { lireManifeste } = await import('./moteur.js');
+  const avant = {
+    location: Object.getOwnPropertyDescriptor(globalThis, 'location'),
+    fetch: globalThis.fetch,
+  };
+  const demandes = [];
+  Object.defineProperty(globalThis, 'location', {
+    value: { href: 'https://exemple.test/after-tv/' },
+    configurable: true,
+    writable: true,
+  });
+  globalThis.fetch = async (u) => {
+    demandes.push(String(u));
+    return { ok: true, text: async () => '{"loops":[]}' };
+  };
+  try {
+    const m = await lireManifeste('/m/', false);
+    assert.equal(m.adresse, 'https://exemple.test/m/manifest.json');
+    assert.deepEqual(demandes, ['https://exemple.test/m/manifest.json']);
+    assert.equal(
+      (await lireManifeste('https://r2.exemple.test/x/', false)).adresse,
+      'https://r2.exemple.test/x/manifest.json',
+      'une adresse complète ne change pas',
+    );
+  } finally {
+    globalThis.fetch = avant.fetch;
+    if (avant.location) Object.defineProperty(globalThis, 'location', avant.location);
+    else delete globalThis.location;
+  }
+});
