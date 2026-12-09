@@ -7,6 +7,7 @@ const [donnees, site, capture, mode] = process.argv.slice(2);
 const TYPES = {
   '.html': 'text/html',
   '.js': 'text/javascript',
+  '.css': 'text/css',
   '.json': 'application/json',
   '.mp4': 'video/mp4',
   '.jpg': 'image/jpeg',
@@ -20,7 +21,7 @@ const serveur = createServer(async (req, res) => {
     const range = req.headers.range?.match(/bytes=(\d+)-(\d*)/);
     if (range) {
       const debut = Number(range[1]),
-        fin = range[2] ? Number(range[2]) : corps.length - 1;
+        fin = Math.min(range[2] ? Number(range[2]) : Infinity, corps.length - 1);
       res.writeHead(206, {
         'Content-Type': TYPES[extname(fichier)] || 'application/octet-stream',
         'Content-Range': `bytes ${debut}-${fin}/${corps.length}`,
@@ -75,9 +76,15 @@ try {
   }
   if (vues.size < 3) throw new Error('la page seule ne fait pas entrer de nouvelle loop : ' + [...vues]);
   const [premiere, seconde] = [...vues];
-  await page.click('[data-mood=house]');
+  await page.click('#entree-principal');
+  await page.waitForSelector('#entree', { state: 'hidden', timeout: 5e3 });
+  await page.keyboard.press('o');
+  await page.waitForSelector('#panneau', { state: 'visible', timeout: 5e3 });
+  await page.click("[data-style='house']");
+  if ((await page.getAttribute("[data-style='house']", 'aria-checked')) !== 'true')
+    throw new Error("le style house ne s'allume pas dans le panneau");
   const presse = await page.getAttribute('[data-mood=house]', 'aria-pressed');
-  if (presse !== 'true') throw new Error("le bouton house ne s'allume pas");
+  if (presse !== 'true') throw new Error("le style house n'arrive pas au montage");
   if (capture && capture !== '-') await page.screenshot({ path: capture });
   if (erreurs.length) throw new Error('erreurs JS : ' + erreurs.join(' | '));
   console.log(`page : ok (${premiere} puis ${seconde})`);
