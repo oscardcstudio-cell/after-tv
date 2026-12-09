@@ -21,5 +21,8 @@ jobs:
       - run: npm install --no-save --no-package-lock playwright@1.63.0
       - run: npx playwright install --with-deps chromium
       - run: node --test aftertv/site/*.test.mjs scripts/aftertv/*.test.mjs
+      # Parcours navigateur de la page, hors ligne (radios et loops simulés) : sans eux, une section
+      # ou une puce ajoutée au panneau laissait l'e2e rouge des jours sans que personne ne le voie.
+      - run: for f in accueil interface lien; do node "aftertv/site/$f.e2e.mjs" "$RUNNER_TEMP/e2e-$f" || exit 1; done
       - run: python -m pytest scripts -q -rs
       - run: python -m pytest touchdesigner -q
