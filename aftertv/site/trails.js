@@ -47,7 +47,9 @@ function creerTrails({ couches, parent = document.body } = {}) {
         rafId = requestAnimationFrame(boucle);
       }
       ecran.hidden = false;
-      requestAnimationFrame(() => ecran.classList.add('on'));
+      requestAnimationFrame(() => {
+        if (niveau > 0) ecran.classList.add('on');
+      });
     } else {
       ecran.classList.remove('on');
       eteindre = setTimeout(() => {

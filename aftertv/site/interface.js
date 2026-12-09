@@ -556,7 +556,7 @@ function ecouterGestes() {
       }
       return;
     }
-    if (!enLecture()) return;
+    if (!enLecture() || e.repeat) return;
     if (e.key === 'f' || e.key === 'F') {
       e.preventDefault();
       basculerPleinEcran();
@@ -789,12 +789,14 @@ async function basculeVhs(v = !vhsDemande, { duree: duree2 = 0 } = {}) {
   annoncerVhs();
   return ok;
 }
+let jetonVhsAuto = 0;
 async function vhsAutomatique(allumer) {
   const e = effetVhs();
   if (!e) return false;
+  const ici = ++jetonVhsAuto;
   if (allumer) {
     await e.charger();
-    if (!e.assezRapide || vhsDemande) return false;
+    if (ici !== jetonVhsAuto || !e.assezRapide || vhsDemande) return false;
     vhsAuto = await e.allumer();
     annoncerVhs();
     return vhsAuto;

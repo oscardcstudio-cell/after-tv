@@ -222,9 +222,13 @@ function creerVhs({
     o.libre = false;
     o.w.postMessage({ px, w, h, image: image++ }, [px]);
   }
+  let voulu = false;
   async function allumer() {
+    voulu = true;
     if (allume) return true;
     if (tainte || !(await charger())) return false;
+    if (!voulu) return false;
+    if (allume) return true;
     allume = true;
     derniereMontree = image - 1;
     cancelAnimationFrame(rafId);
@@ -232,6 +236,7 @@ function creerVhs({
     return true;
   }
   function eteindre() {
+    voulu = false;
     allume = false;
     cancelAnimationFrame(rafId);
     ecran.hidden = true;
