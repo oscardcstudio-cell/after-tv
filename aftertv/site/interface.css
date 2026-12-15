@@ -1274,6 +1274,14 @@ html.interface #avance.fin time {
 #panneau #sources > [data-source='off'] {
   margin-top: var(--s3);
 }
+#suggestion-radio .capter-suggestion {
+  display: flex;
+  gap: var(--s2);
+  justify-content: center;
+}
+#suggestion-radio .capter-suggestion:not(:has(> :not([hidden]))) {
+  display: none;
+}
 #suggestion-radio {
   position: fixed;
   z-index: var(--z-controls);
@@ -1858,6 +1866,97 @@ html.lecture #suggestion-radio p {
   border: 0;
   border-radius: var(--radius);
 }
+#entree-onglet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, 360px);
+}
+#entree-onglet[hidden] {
+  display: none;
+}
+#entree .onglet {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s1);
+  width: 100%;
+  padding: var(--s4);
+  text-align: left;
+  background: var(--ink);
+  color: #000;
+  border: 1px solid var(--ink);
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    transform var(--d-press) var(--ease-out);
+}
+#entree .onglet:active {
+  transform: scale(0.98);
+}
+#entree .onglet[disabled] {
+  opacity: 0.6;
+  cursor: progress;
+}
+.onglet-texte {
+  font-size: clamp(22px, 1.6vw + 12px, 28px);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.onglet-note {
+  font-size: var(--t-meta);
+  color: rgba(0, 0, 0, 0.6);
+}
+@media (hover: hover) and (pointer: fine) {
+  #entree .onglet:hover:not([disabled]) {
+    background: transparent;
+    color: var(--ink);
+  }
+  #entree .onglet:hover:not([disabled]) .onglet-note {
+    color: var(--ink-muted);
+  }
+}
+#entree #entree-onglet .ou {
+  margin: var(--s4) 0 var(--s3);
+}
+#entree:has(#entree-onglet:not([hidden])) {
+  overflow-y: auto;
+}
+#entree .colonne:has(#entree-onglet:not([hidden])) {
+  translate: 0;
+}
+@media (max-width: 480px), (max-height: 480px) {
+  #entree #entree-onglet {
+    display: none;
+  }
+}
+@media (max-height: 700px) {
+  #entree .onglet {
+    padding: var(--s1) var(--s3);
+    min-height: 44px;
+    justify-content: center;
+  }
+  .onglet-texte {
+    font-size: 16px;
+  }
+  .onglet-note,
+  #entree #entree-onglet .ou {
+    display: none;
+  }
+  #entree #entree-onglet {
+    margin-bottom: var(--s1);
+  }
+}
+#panneau .source-onglets {
+  min-height: 64px;
+}
+#panneau .source-onglets > span:first-child {
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
 #entree-vedette {
   display: flex;
   flex-direction: column;
@@ -1970,6 +2069,13 @@ html.lecture #suggestion-radio p {
   #entree .vedette {
     padding: var(--s1) var(--s3);
     align-items: center;
+  }
+  #entree .onglet {
+    padding: var(--s2) var(--s3);
+  }
+  .onglet-note,
+  #entree #entree-onglet .ou {
+    display: none;
   }
   .vedette-lieu,
   .vedette-en-cours,
@@ -2224,5 +2330,80 @@ html.lecture #suggestion-radio p {
 @media (prefers-reduced-motion: reduce) {
   #consigne-partage {
     animation: none;
+  }
+}
+#consigne-partage .schema-partage {
+  display: block;
+  width: 360px;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto var(--s3);
+  font-family: var(--font);
+  animation: schema-entre 280ms 80ms var(--ease-out) backwards;
+}
+#consigne-partage .sp-cadre {
+  fill: var(--ground);
+  stroke: var(--rule-strong);
+  stroke-width: 1;
+}
+#consigne-partage .sp-trait {
+  fill: none;
+  stroke: var(--rule-strong);
+  stroke-width: 1;
+}
+#consigne-partage .sp-vise {
+  fill: var(--ink);
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+#consigne-partage .sp-vise-doux {
+  fill: var(--fill-press);
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+#consigne-partage .sp-bouton-rond {
+  fill: var(--ground);
+}
+#consigne-partage .sp-partager {
+  fill: none;
+  stroke-width: 1;
+}
+#consigne-partage .sp-texte {
+  font-size: 9px;
+}
+#consigne-partage .sp-texte:not(.sp-texte-partager) {
+  fill: var(--ink-muted);
+}
+#consigne-partage .sp-texte.sp-titre {
+  fill: var(--ink);
+}
+#consigne-partage .sp-texte.sp-sur-plein {
+  fill: var(--ground);
+  font-weight: 600;
+}
+#consigne-partage .sp-point {
+  fill: var(--ink);
+  stroke: var(--ground);
+  stroke-width: 1.5;
+}
+#consigne-partage .sp-num {
+  fill: var(--ground);
+  font-size: 9px;
+  font-weight: 700;
+}
+@keyframes schema-entre {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #consigne-partage .schema-partage {
+    animation: none;
+  }
+}
+@media (max-width: 480px), (max-height: 480px) {
+  #consigne-partage .schema-partage {
+    display: none;
   }
 }

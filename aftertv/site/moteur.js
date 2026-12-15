@@ -134,7 +134,7 @@ async function lireManifeste(medias, local, aCote = null) {
     texte: await fetch('/medias/manifest.json').then((r) => r.text()),
   };
 }
-function capterSysteme({ onglet = false } = {}) {
+function capterSysteme({ onglet = false, autresOnglets = false } = {}) {
   if (!navigator.mediaDevices?.getDisplayMedia) {
     return Promise.reject(
       Object.assign(new Error('ce navigateur ne sait pas capter le son de l’ordinateur'), {
@@ -154,6 +154,21 @@ function capterSysteme({ onglet = false } = {}) {
       preferCurrentTab: true,
       selfBrowserSurface: 'include',
       surfaceSwitching: 'exclude',
+      systemAudio: 'exclude',
+    });
+  }
+  if (autresOnglets) {
+    return navigator.mediaDevices.getDisplayMedia({
+      video: { displaySurface: 'browser' },
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        suppressLocalAudioPlayback: false,
+      },
+      preferCurrentTab: false,
+      selfBrowserSurface: 'exclude',
+      surfaceSwitching: 'include',
       systemAudio: 'exclude',
     });
   }
@@ -367,7 +382,9 @@ async function creerMoteur({ config = {}, params = new URLSearchParams() } = {})
         ? options.ctx
         : new AudioContext({ latencyHint: 'interactive' });
     const capture =
-      source === 'system' || source === 'tab' ? capterSysteme({ onglet: source === 'tab' }) : null;
+      source === 'system' || source === 'tab'
+        ? capterSysteme({ onglet: source === 'tab', autresOnglets: source === 'system' && !!options.onglets })
+        : null;
     capture?.catch(() => {});
     const micro =
       source === 'mic' && options.micro && typeof options.micro.then === 'function' ? options.micro : null;

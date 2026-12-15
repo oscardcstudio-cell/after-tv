@@ -42,6 +42,7 @@ def test_la_demo_branche_grille_oreille_montage_et_les_loops():
     assert 'aftertv_library' in m.par.Loops.expr and 'paths' in m.par.Loops.expr
     assert d.enfants['aftertv_library'].par.Montage.eval() == '../aftertv_montage'
     assert m.par.Ear.eval() == '../aftertv_ear'
+    assert d.enfants['aftertv_grid'] in d.enfants['aftertv_kick'].inputs
     assert d.enfants['sound'].inputs == [d.enfants['sound_file'], d.enfants['sound_card']]
     assert 'c1_opacity' in d.enfants['opacity1'].par.opacity.expr
     assert "'file'" in d.enfants['layer1'].par.file.expr
@@ -149,3 +150,9 @@ def test_la_grille_part_sans_kick():
     gr = briques.Grille(SR, bpm=124.0)
     vus = sum((gr.cuit(t, b, briques.Entrees())['temps'] for t, b in images(x)))
     assert 6 <= vus <= 10, vus
+
+def test_le_kick_prend_hits_et_advance():
+    k = td.fabrique('kick', 44100, {'Hits': 'heard', 'Advance': 0.0})
+    assert k.source == 'entendu' and k.prevue is None
+    k = td.fabrique('kick', 44100, dict(td.REGLAGES['kick'], Advance=25.0))
+    assert k.source == 'prevu' and k.prevue.avance_ms == 25.0

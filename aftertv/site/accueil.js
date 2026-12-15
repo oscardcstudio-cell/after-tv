@@ -463,4 +463,14 @@ addEventListener('keydown', (e) => {
 });
 window.__accueil = { phase: () => phase, derniereSource: () => derniereSource, peutCapter };
 entreeNormale();
+const album = $('album');
+document.addEventListener('pointerdown', (e) => {
+  if (album.open && !album.contains(e.target)) album.open = false;
+});
+album.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && album.open) {
+    album.open = false;
+    album.querySelector('summary').focus();
+  }
+});
 export { fermerPanneau, lireMoteur, ouvrirPanneau, panneauOuvert, peutCapter };

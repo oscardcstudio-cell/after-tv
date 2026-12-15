@@ -21,7 +21,6 @@ UN_SEUL_AVANT_MESURES = 16
 RAFALE_MESURES = 2
 RAFALE_PHRASE_MESURES = 8
 RAFALE_DROP_APRES = 6
-RAFALE_BREAK_APRES = 16
 SEQUENCE_KICK_LENT = 8
 SEQUENCE_KICK_RAPIDE = 4
 SEQUENCE_PHRASE = 16
@@ -42,7 +41,6 @@ DOSAGE_MASQUE = 0.7
 STROBE_CRAN = 2
 RESPIRATION_PLEIN = 1
 ECRANS_ALLEGE_MAX = 2
-HATS_NOMBREUX = 3
 NEUTRE = {'rafale': False, 'masque': False, 'dosage': 1.0, 'strobe': 0, 'reperes': True, 'plans': False, 'trails': 0.0}
 
 @dataclass
@@ -156,7 +154,7 @@ class Pilote:
         self._moment_vu = c.moment
         if relance and self.actifs['rafale']:
             self._relance_fin = c.index + RAFALE_MESURES * TEMPS_PAR_MESURE
-            ordres.append(Ordre('plans', 'coupe', None, 'la relance : une loop neuve tombe sur le kick'))
+            ordres.append(Ordre('plans', 'coupe', None, 'la relance : une loop neuve est demandée à la place de la dominante'))
         en_relance = self._relance_fin is not None and c.index < self._relance_fin
         if c.plein is None:
             hyper = p == HYPER_APRES_MESURES
@@ -216,7 +214,7 @@ class Pilote:
         self._vouloir(ordres, 'rafale', en_rafale, c.rafale, raison_rafale if en_rafale else "le drop s'allège : pas de rafale" if allege else "nouvelle phrase : la rafale s'arrête" if c.monte is None else "le charleston et la caisse claire ne montent plus : la rafale s'arrête")
         self._vouloir(ordres, 'reperes', ecrans != 1, c.reperes, "un seul écran : la loop joue d'un trait, sans saut de repère" if ecrans == 1 else 'plusieurs écrans : les sauts de repère reprennent')
         masque = self._masque and (not en_rafale) and (ecrans == 2)
-        self._vouloir(ordres, 'masque', masque, c.masque, 'ce passage à deux écrans se joue en fusion « + », un masque par-dessus' if masque else "fin du passage : la fusion revient à l'alternance")
+        self._vouloir(ordres, 'masque', masque, c.masque, 'ce passage à deux écrans prend un masque en fusion « + » sur les mesures 7 et 8 de ses phrases' if masque else "fin du passage : la fusion revient à l'alternance")
         self._vouloir(ordres, 'dosage', DOSAGE_MASQUE if masque else 1.0, c.dosage, f'le masque se dose à {round(DOSAGE_MASQUE * 100)} %' if masque else 'plus de masque : opacité pleine')
         strobe = STROBE_CRAN if en_rafale and derniere_rafale else 0
         self._vouloir(ordres, 'strobe', strobe, c.strobe, 'dernière mesure de la rafale : strobe' if strobe else 'nouveau cycle : plus de strobe')
@@ -293,11 +291,7 @@ class Pilote:
             if depuis % TEMPS_PAR_MESURE == 0:
                 self._choisir_declencheur(c, depuis // TEMPS_PAR_MESURE, ordres)
         for outil in ('rafale', 'masque', 'dosage', 'strobe'):
-            if outil == 'rafale' and c.mode == 'break' and self.actifs['rafale']:
-                continue
             self._vouloir(ordres, outil, NEUTRE[outil], getattr(c, outil), 'le drop est fini')
-        if c.mode == 'break' and (not c.ambiant):
-            self._rafale_du_break(c, ordres)
         self._garde_fou(c, ordres)
         if c.mode == 'hyper' and self._detour == 'hyper' and (self._detour_fin is not None):
             if c.index >= self._detour_fin:
@@ -362,39 +356,6 @@ class Pilote:
             return
         retour, self._pose = (self._pose_retour, None)
         ordres.append(Ordre(c.mode, 'rendre', retour, f'{c.mode} depuis {mesures} mesures sans fin prévue (un autre mode est passé au milieu) : retour au {retour}'))
-
-    def _rafale_du_break(self, c: Contexte, ordres: list) -> None:
-        if not self.actifs['rafale'] or self._mode_depuis is None:
-            return
-        m = (c.index - self._mode_depuis) // TEMPS_PAR_MESURE
-        montee = c.partie == 'montee' or c.moment == 'montée'
-        debut_mesure = (c.index - self._mode_depuis) % TEMPS_PAR_MESURE == 0
-        if montee:
-            if debut_mesure:
-                if c.hats is not None and c.hats >= HATS_NOMBREUX:
-                    self._rafale_fin = c.index + RAFALE_MESURES * TEMPS_PAR_MESURE
-                    self._rafale_raison = f'la montée, {c.hats:g} coups de charleston par temps : rafale'
-                elif c.monte:
-                    self._rafale_fin = c.index + RAFALE_MESURES * TEMPS_PAR_MESURE
-                    self._rafale_raison = f'{c.monte_pourquoi} : rafale de la montée'
-            en = self._rafale_fin is not None and c.index < self._rafale_fin
-            raison = self._rafale_raison
-        elif c.monte is None:
-            en = m >= RAFALE_BREAK_APRES and m % RAFALE_PHRASE_MESURES >= RAFALE_PHRASE_MESURES - RAFALE_MESURES
-            raison = f'fin de phrase du break (mesure {m + 1}) : la rafale monte à 3 images'
-        else:
-            en = self._rafale_monte(c) if debut_mesure else bool(self._voulu.get('rafale')) and self._rafale_fin is not None and (c.index < self._rafale_fin)
-            raison = self._rafale_raison
-        if en and (not self._voulu.get('rafale')):
-            if c.ecrans < 3:
-                self._avant_rafale = c.ecrans
-                ordres.append(Ordre('ecrans', 'regler', 3, raison))
-            self._vouloir(ordres, 'rafale', True, c.rafale, raison)
-        elif not en and self._voulu.get('rafale'):
-            self._vouloir(ordres, 'rafale', False, c.rafale, 'le break reprend son souffle')
-            if self._avant_rafale:
-                ordres.append(Ordre('ecrans', 'rendre', self._avant_rafale, 'fin de la rafale : le break revient à ses images'))
-                self._avant_rafale = None
 
     def _rafale_monte(self, c: Contexte) -> bool:
         if c.monte:

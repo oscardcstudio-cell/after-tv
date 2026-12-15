@@ -121,6 +121,10 @@ const RAISONS = [
     /^la relance : une loop neuve tombe sur le kick$/,
     'the drop comes back hard: a new loop lands on the kick',
   ],
+  [
+    /^la relance : une loop neuve est demandée à la place de la dominante$/,
+    'the drop comes back hard: a new loop is called for in place of the dominant one',
+  ],
   [/^la relance : rafale$/, 'the drop comes back hard: burst'],
   [/^la relance : la rafale monte à 3 écrans$/, 'the drop comes back hard: the burst goes up to 3 screens'],
   [/^le drop est plein : 3 écrans$/, 'the drop is full: 3 screens'],
@@ -178,6 +182,10 @@ const RAISONS = [
   [
     /^ce passage à deux écrans se joue en fusion « \+ », un masque par-dessus$/,
     'this two-screen passage plays in "+" blend with a mask on top',
+  ],
+  [
+    /^ce passage à deux écrans prend un masque en fusion « \+ » sur les mesures 7 et 8 de ses phrases$/,
+    'this two-screen passage takes a mask in "+" blend on bars 7 and 8 of its phrases',
   ],
   [
     /^la loop dominante joue ses plans longs, les autres tournent autour$/,
@@ -281,6 +289,45 @@ const RAISONS = [
       `the rhythm turns from ${nomMotif(a) ?? a} to ${nomMotif(b) ?? b}: the dominant loop changes`,
   ],
   [/^(.+) revient : ses loops de la derniere fois aussi$/, '$1 comes back: so do its loops from last time'],
+  [
+    /^le (\w+) commence : nouvelle séquence, nouvelle dominante$/,
+    (m, x) => `the ${(nomMode(x) ?? x).toLowerCase()} starts: new sequence, new dominant loop`,
+  ],
+  [
+    /^la partie du morceau change : nouvelle séquence, nouvelle dominante$/,
+    'the part of the track changes: new sequence, new dominant loop',
+  ],
+  [
+    /^le vivier change : nouvelle séquence, nouvelle dominante$/,
+    'the pool of loops changes: new sequence, new dominant loop',
+  ],
+  [/^faux break : la séquence d'avant continue$/, 'false break: the sequence goes on'],
+  [
+    /^la dominante a joué (\d+) lectures, fin de phrase : elle cède sa place$/,
+    'the dominant loop has played $1 times through, end of the phrase: it makes way',
+  ],
+  [
+    /^la dominante tient la séquence : le changement attend la séquence suivante$/,
+    'the dominant loop holds the sequence: the change waits for the next one',
+  ],
+  [
+    /^(\d+) mesures de break : la loop laisse sa place à une autre$/,
+    '$1 bars of break: the loop makes way for another',
+  ],
+  [
+    /^le son passe (\d+) dB sous les drops du morceau : l'image tient$/,
+    "the sound sits $1 dB below the track's drops: the picture holds",
+  ],
+  [/^le son revient : le montage reprend$/, 'the sound comes back: the edit cuts again'],
+  [
+    /^plus de niveau entendu depuis une mesure : le montage reprend$/,
+    'no level heard for a bar: the edit cuts again',
+  ],
+  [
+    /^fin de phrase : un masque prépare la phrase suivante$/,
+    'end of the phrase: a mask sets up the next one',
+  ],
+  [/^la phrase suivante commence : le masque s'en va$/, 'the next phrase starts: the mask leaves'],
 ];
 function raisonEn(s) {
   const t = String(s ?? '').trim();
@@ -312,10 +359,18 @@ function gesteEn(g, nom = (c) => `column ${c}`) {
   else if (g.type === 'bascule') {
     return { quoi: `Switch to the ${g.joue}`, pourquoi: `the bass level and the kick say ${g.joue}` };
   } else if (g.type === 'drop_renouvele') quoi = 'Fresh loops for this drop';
+  else if (g.type === 'sequence')
+    quoi = /^faux break/.test(g.pourquoi ?? '') ? 'The sequence goes on' : 'New sequence';
+  else if (g.type === 'dominante') quoi = 'New dominant loop';
+  else if (g.type === 'reporte') quoi = 'Change postponed to the next sequence';
+  else if (g.type === 'echange')
+    quoi = g.sort != null ? `${nom(g.sort)} makes way for another break loop` : 'Another break loop';
+  else if (g.type === 'calme') quoi = oui ? 'Quiet: the picture holds' : 'The edit cuts again';
+  else if (g.type === 'masque') quoi = oui ? 'Mask on top, 50 Add' : 'Mask off';
   else if (g.type === 'ecoute' || g.outil === 'ecoute') {
     quoi =
       {
-        changer: 'New dominant loop',
+        changer: 'New dominant loop called for',
         reprendre: 'Earlier loops come back',
         preparer: 'Drop loops get ready',
       }[g.action] ?? null;
@@ -410,6 +465,7 @@ function vue(e = {}, r = null, { tempo = null, source = null, pos = null } = {})
       : Object.values(couches).filter((c) => c && c.col != null).length,
     autopilot: !!e.autopilot,
     silence: e.silence === true,
+    calme: e.calme === true,
     source: source ?? s.source ?? null,
     niveaux,
     kick: r ? !!r.kick : null,
@@ -474,12 +530,19 @@ const REGLES = [
     n: 'V41',
     titre: 'One new loop every 2 to 4 bars',
     regle:
-      'Around the dominant loop, one loop changes every 2 to 4 bars depending on the part. The dominant loop holds, and a break keeps its loop.',
+      'Around the dominant loop, one loop changes every 2 to 4 bars depending on the part. The dominant loop holds, and a break keeps its loop for 16 bars.',
   },
   {
     n: 'V42',
     titre: 'x y becomes x z',
     regle: 'Only one loop changes at a time within a section: the one that has been on screen longest.',
+  },
+  {
+    n: 'V115',
+    famille: 'programme',
+    titre: 'A browser tab first',
+    regle:
+      "Once past the welcome screen, wherever you pick the sound again, the first and biggest choice is another tab of your browser: YouTube, SoundCloud, Spotify playing next door. The whole computer's sound comes right below. On the welcome screen, the share dialog of Listen to computer sound already offers the tabs. While Chrome's share dialog is open, a small numbered wireframe of it shows where to click.",
   },
   {
     n: 'V45',
@@ -497,7 +560,7 @@ const REGLES = [
   {
     n: 'V47',
     titre: 'One theme per screen, then shared tags',
-    regle: `Every 96 bars (about 3 minutes at 128 BPM) the link changes. First, each new loop brings a theme that is not on screen yet (nature, street, humans, space…), and composition or timeline neighbors make the link. Then the loops only need a tag in common (V46), same theme allowed. A break or a suspension always keeps one theme per screen.`,
+    regle: `Every 96 bars (about 3 minutes at 128 BPM) the link changes. First, each new loop brings a theme that is not on screen yet (nature, street, humans, space…), and composition or timeline neighbors make the link. Then the loops only need a tag in common (V46), same theme allowed. A break or a suspension always keeps one theme per screen. One theme per screen also gives way when the screen has gone too long without two loops of the same theme (V117).`,
   },
   {
     n: 'V51',
@@ -515,7 +578,7 @@ const REGLES = [
     n: 'V98',
     titre: 'Kick, then snare, then hi-hat',
     regle:
-      'A whole drop, or a whole break, is one sequence. It opens on the kick (8 bars, 4 in a fast edit), then the snare takes over. On the kick, the picture cuts only on a beat where the detector hears a kick. A beat without a kick moves the edit on only at the first beat of the bar, so a break with no kick changes the picture once a bar. On the last 2 bars of each 16-bar phrase the autopilot bets the end is near and cuts on the hi-hat; if the music goes on, the snare comes back.',
+      'A whole drop is one sequence. It opens on the kick (8 bars, 4 in a fast edit), then the snare takes over. On the kick, the picture cuts only on a beat where the detector hears a kick; a beat without a kick moves the edit on only at the first beat of the bar. On the last 2 bars of each 16-bar phrase the autopilot bets the end is near and cuts on the hi-hat; if the music goes on, the snare comes back. A break never changes loop on a hit: a kick heard there jumps to another point in the same loop, and nothing else cuts (V72).',
   },
   {
     n: 'V99',
@@ -527,7 +590,7 @@ const REGLES = [
     n: 'V100',
     titre: 'No handful of loops at every start',
     regle:
-      'Two loops from the same folder may share the screen when another folder would only offer a handful of loops. Otherwise every session opened on the same few faces.',
+      'Two loops from the same folder may share the screen when another folder would only offer a handful of loops. Likewise, when the drift aims at a level of abstraction that holds only a handful of loops in the style, it takes the nearest level instead. Otherwise every session opened on the same few images.',
   },
   {
     n: 'V93',
@@ -577,7 +640,7 @@ const REGLES = [
     n: 'V105',
     titre: 'The next loop, most of the time',
     regle:
-      'When the edit changes a loop, six times in ten it takes the next free loop in the order of the library, within 5 columns, like a sequence in Resolume; otherwise a neighbour within 5 columns, a pair or the same composition. Never a loop already played while others remain.',
+      'When the edit changes a loop, six times in ten it takes the next free loop in the order of the library, within 5 columns, like a sequence in Resolume; otherwise a neighbour within 5 columns, a pair or the same composition. Never a loop already played while others remain. When the screen is short of loops of the same theme (V117), a neighbour of the dominant loop comes first.',
   },
   {
     n: 'V64',
@@ -588,9 +651,9 @@ const REGLES = [
   },
   {
     n: 'V68',
-    titre: 'One dominant loop per sequence',
+    titre: 'One dominant loop per sequence, counted in plays',
     regle:
-      'Each drop, break or part of the track is carried by one loop that keeps coming back. The others pass around it.',
+      'A sequence is a drop, a break or a part of the track: it opens when the edit goes from drop to break or back, and whenever the part of the track changes. A hyper or a suspension is a moment inside the drop and keeps its dominant loop. A part change heard in the 4 bars after a switch only confirms it. Each sequence is carried by one loop that keeps coming back while the others pass around it, and a new sequence always brings a new dominant loop; a drop coming back from a real break brings new loops around it too. Within the sequence, the dominant loop is counted in plays of its video, not in minutes: it gives way only after 3 full plays, and only on the first beat of an 8-bar phrase, never mid-phrase. A 4-bar loop leaves at bar 16, a 16-bar loop at bar 48. A relaunch, a rhythm change or a newly recognised style waits for the next sequence; a riff that comes back brings back only the loops around it. A break shorter than 2 bars does not count: the sequence goes on.',
   },
   {
     n: 'V71',
@@ -599,15 +662,16 @@ const REGLES = [
   },
   {
     n: 'V72',
-    titre: 'A long break keeps its loop',
-    regle: 'When a break settles in, its loop stays on screen a long time instead of being replaced.',
+    titre: 'A break is one loop on its own',
+    regle:
+      'In a break, one loop fills the screen: no second screen, no burst. A kick does not change the loop, it jumps to another point in the same loop; the snare, the hi-hat and a beat without a kick cut nothing. After 16 bars the loop makes way for one other break loop, which holds 16 bars in turn: a 32-bar break shows two loops in all. A drop of under 2 bars in the middle of a break changes nothing: the same loop comes back and keeps its count.',
   },
   {
     n: 'V90',
     famille: 'programme',
     titre: 'Counted in bars, not seconds',
     regle:
-      'The edit keeps musical time: how long a loop stays, when the link changes, how long a mask holds, all in bars and sequences, so it follows the tempo of the track. A mask on top holds 16 bars before another one comes.',
+      'The edit keeps musical time: how long a loop stays, when the link changes, how long a mask holds, all in bars and sequences, so it follows the tempo of the track. A mask on top shows only on the last 2 bars of an 8-bar phrase (V62).',
   },
   {
     n: 'V74',
@@ -633,7 +697,7 @@ const REGLES = [
     famille: 'programme',
     titre: 'The edit remembers across visits',
     regle:
-      'Your browser keeps what the edit has already shown: how often each loop played, how long it stayed on screen, and which ones are still waiting their turn. Next visit, the edit picks up from there instead of starting from zero, so the least-shown loops still come first. Loops from the same folder count as one film for the cap, so five loops of one film are no longer five films. Private browsing starts from zero every time.',
+      'Your browser keeps what the edit has already shown: how often each loop played, how long it stayed on screen, how long ago it left the screen, and which ones are still waiting their turn. Next visit, the edit picks up from there instead of starting from zero, so the least-shown loops still come first. Loops from the same folder count as one film for the cap, so five loops of one film are no longer five films. Private browsing starts from zero every time.',
   },
   {
     n: 'V107',
@@ -642,10 +706,16 @@ const REGLES = [
       'The edit no longer opens on a face. The first drop does not force one, and the first chapter starts on figurative images. From the second drop on, faces come back, and one shows up at least every 32 bars. A face is any loop whose main subject is a face, wherever it comes from.',
   },
   {
+    n: 'V62',
+    titre: 'A mask sets up the next phrase',
+    regle:
+      'A mask is a loop on a black background, laid over the edit in 50 Add. It shows only on bars 7 and 8 of each 8-bar phrase of the sequence, sets up the next phrase, and leaves on its first beat. Once a sequence runs past 4 phrases, only every other phrase gets one. Never in a break, a suspension or a hyper, and none comes in while the sound is quiet (V116). With three screens, the mask takes the third layer. With two, about one drop passage in ten takes a mask: the 50 Add blend and the 70% opacity come only with it, on bars 7 and 8, and the rest of the passage swaps loops at full opacity, with no blend. Each time, a mask not shown yet. Loops layered by phases without a mask (V108) are not affected.',
+  },
+  {
     n: 'V108',
     titre: 'Three screens: two blend, one hides',
     regle:
-      'With three screens, the three loops take turns, each at full opacity. When loops are layered, only two blend and the third hides. All three blend together only if they share the same composition and each one is dimmer than 0.30 on the brightness scale. A loop that has not been measured does not count as safe.',
+      'With three screens, the three loops take turns, each at full opacity. When loops are layered, only two blend and the third hides. All three blend together only if they share the same composition and each one is dimmer than 0.30 on the brightness scale. A loop that has not been measured does not count as safe. The mask on the third layer shows only on bars 7 and 8 of a phrase (V62); the rest of the time, the third loop plays in the edit. Layering without a mask does not follow that window.',
   },
   {
     n: 'V109',
@@ -670,7 +740,7 @@ const REGLES = [
     n: 'V58',
     titre: 'Rising hi-hats set off a burst',
     regle:
-      'A burst starts when hi-hats and snares climb: the last bar has 1.5 times the hits of the 4 before, or the snare rolls. The film goes to 3 screens that swap on every hit, and holds it for 2 bars after the last rise.',
+      'A burst starts when hi-hats and snares climb: the last bar has 1.5 times the hits of the 4 before, or the snare rolls. The film goes to 3 screens that swap on every hit, and holds it for 2 bars after the last rise. Never in a break: a break is one loop (V72).',
   },
   {
     n: 'V65',
@@ -686,9 +756,9 @@ const REGLES = [
   },
   {
     n: 'V69',
-    titre: 'Loops come back within a sequence',
+    titre: 'A loop comes back only within its sequence',
     regle:
-      'Around the dominant loop, a loop that leaves is replaced by one the sequence already used: the one that left longest ago, once two have left. A break, a drop or a new dominant loop starts a new sequence with new loops.',
+      'Around the dominant loop, two loops take turns: once both have played, the one that leaves is replaced by the one that left longest ago. When the screen is short of loops of the same theme (V117), the one next to the dominant loop comes back first, or a new neighbour joins them. Only a loop that came in during the current sequence can come back; a loop carried over from the previous sequence leaves for good. The dominant loop giving way does not end these returns; a new sequence (drop to break, break to drop, a new part of the track) starts with none. Outside its sequence, a loop already shown does not come back while the library still has loops never shown.',
   },
   {
     n: 'V75',
@@ -712,13 +782,13 @@ const REGLES = [
     n: 'V81',
     titre: 'Suspensions and one shots drop in',
     regle:
-      'In the edit, about 1 loop in 10 comes from the suspension and one-shot loops, in house and in techno. A one-shot is not played whole: it holds one shot like any other loop.',
+      'In the edit, about 1 loop in 10 comes from the suspension and one-shot loops, in house and in techno. A one-shot is not played whole: it holds one shot like any other loop. None drops in while the screen is short of loops of the same theme (V117).',
   },
   {
     n: 'V86',
-    titre: 'Mostly returns, few new loops',
+    titre: 'No cap on new loops, no reruns',
     regle:
-      'In the automatic edit, a new loop (off screen for 10 minutes) enters at most every 20 seconds, and every 30 seconds in a break. In between, a loop from the last 10 minutes comes back, never one that left less than 30 seconds ago.',
+      'Every loop that comes in is one never shown before, as long as its library has some; the only returns are the back-and-forth inside the current sequence. A loop that belongs to two libraries, like a fast drop loop that also plays in hyper, does not come back through the other mode either. When a library runs out, the loop that left the screen longest ago comes back first, then others from the older half, never the most recent ones. The edit never stalls.',
   },
   {
     n: 'V87',
@@ -744,7 +814,7 @@ const REGLES = [
     famille: 'programme',
     titre: 'Each mode keeps its own loops',
     regle:
-      'A break, a suspension or a hyper takes back its loop 3 times per track at most, then draws a new one, and so does the drop. A new track (another title, or a tempo over 3% off) brings new loops to every mode.',
+      'A suspension or a hyper takes back its loop within the same drop sequence, 3 times per track at most, then draws a new one. A loop from another sequence does not come back: each new break, and a drop coming back from a real break, draws new loops. A new track (another title, or a tempo over 3% off) brings new loops to every mode.',
   },
   {
     n: 'V53',
@@ -760,6 +830,18 @@ const REGLES = [
       'When a sound comes into the track (a kick, a hi-hat, a snare or notes, on the last bar after 4 nearly silent bars), a second video goes on top as a layer for 4 bars. The two pictures blend instead of swapping. Then 8 bars of rest before the next one. These layers used to come at random. Never in a break, in hyper, in a suspension or in a burst.',
   },
   {
+    n: 'V116',
+    titre: 'Quiet holds the picture',
+    regle:
+      "When the sound turns quiet, the edit stops cutting. Quiet means the level of the beat sits 18 dB below the median of this track's drops for at least a bar. The picture on screen then holds: no cut on the hits, no loop change, no jump inside a loop, no autopilot tool, until the sound comes back. A switch between drop and break still shows its first picture, then holds. If the ear stops giving a level for a bar, the edit cuts again. The black screen after 4 seconds without sound (V74) is unchanged.",
+  },
+  {
+    n: 'V117',
+    titre: 'A third of the time, the same theme',
+    regle:
+      'Two loops share a theme when 5 columns or fewer separate them on the library timeline, which is sorted by chapter. Over the last 2 minutes, the edit measures how much screen time (all screens together, only while two loops or more play) shows a loop next to another of its theme. While that share stays under 0.4, a little above a third, the loop that comes in around the dominant loop is one of its neighbours, before the next loop in order (V105) and before a pair. It is still a loop never shown (a neighbour already shown in another sequence waits like any other), from another folder when one is free, otherwise from the same folder; while shared tags lead, it shares a tag. If the dominant loop has no free neighbour, a neighbour of another loop on screen will do. Returning loops of the sequence (V69) come back neighbours first, and no suspension or one-shot drops in (V81) until the share is back. Above 0.4, the usual rules decide. Breaks, suspensions and hyper (one loop alone) do not count.',
+  },
+  {
     n: 'V113',
     titre: 'Ambient goes slow',
     regle:
@@ -769,7 +851,7 @@ const REGLES = [
     n: 'V111',
     titre: 'The last 10 seconds shape the edit',
     regle:
-      'The last 10 seconds of sound name the moment, and the edit plays it. Full drop: three screens, and the picture changes on every hit. Lighter drop: two screens at most, each picture holds twice as many hits, and there is no burst. Relaunch: a new loop lands on the kick, then 2 bars of burst, cut on the kick. In a break that builds toward the drop, the burst only comes if the hi-hats are dense or a sound repeats very fast, like a snare roll. Otherwise nothing changes. The loops around the main loop stay 2 bars, or 4 bars in a lighter drop.',
+      'The last 10 seconds of sound name the moment, and the edit plays it. Full drop: three screens, and the picture changes on every hit. Lighter drop: two screens at most, each picture holds twice as many hits, and there is no burst. Relaunch: 2 bars of burst, cut on the kick; the new loop it calls for waits for the next sequence (V68). A break that builds toward the drop gets no burst: it stays one loop (V72). The loops around the main loop stay 2 bars, or 4 bars in a lighter drop.',
   },
 ];
 function reglesDeLaFamille(cle, regles = REGLES) {
@@ -792,6 +874,10 @@ function reglesActives(v, { nom = (c) => `column ${c}`, communs = [] } = {}) {
   const ecoute = v.journal.filter((g) => g.type === 'ecoute');
   const reaction = ecoute[ecoute.length - 1];
   const changeRecent = !!reaction && reaction.action === 'changer' && age(reaction) < 20;
+  const reporte =
+    changeRecent && v.journal.some((g) => g.type === 'reporte' && Number(g.t) >= Number(reaction.t));
+  const relaisDom = v.journal.filter((g) => g.type === 'dominante' || g.type === 'sequence').pop();
+  const domRecente = (changeRecent && !reporte) || (!!relaisDom && age(relaisDom) < 20);
   if (v.sejour && Number.isFinite(v.sejour.mesures))
     r.V41 = `the loops around the dominant one change every ${v.sejour.mesures} bars`;
   else if (v.sejour && Number.isFinite(v.sejour.s))
@@ -808,24 +894,29 @@ function reglesActives(v, { nom = (c) => `column ${c}`, communs = [] } = {}) {
     r.V52 = `${v.lien.derniere.nom} came in as one of Rien's pairs`;
   if (v.trails > 0)
     r.V99 = `trails at ${Math.round(v.trails * 100)}%${v.paris ? `, ${v.paris.justes} right bets out of ${v.paris.justes + v.paris.faux}` : ''}`;
-  if (v.declencheur)
+  if (v.mode === 'break') r.V98 = 'a break is on: a kick jumps inside the same loop, nothing else cuts';
+  else if (v.declencheur)
     r.V98 = `cuts fall on the ${{ hihat: 'hi-hat', snare: 'snare', notes: 'melody notes' }[v.declencheur] ?? 'kick'}`;
-  if (v.dominante != null) r.V68 = `${changeRecent ? 'new ' : ''}dominant loop: ${nom(v.dominante)}`;
+  if (v.dominante != null) r.V68 = `${domRecente ? 'new ' : ''}dominant loop: ${nom(v.dominante)}`;
   const ch = v.ecoute && v.ecoute.motif_change;
   if (ch && Number.isInteger(v.mesure) && Number.isFinite(ch.mesure) && v.mesure - ch.mesure <= 4) {
     r.V71 = `the rhythm just turned to ${nomMotif(ch.vers) ?? 'another pattern'}`;
-  } else if (changeRecent) r.V71 = 'the rhythm changed: new dominant loop';
+  } else if (changeRecent)
+    r.V71 = reporte
+      ? 'the rhythm changed: new dominant loop at the next sequence'
+      : 'the rhythm changed: new dominant loop';
   if (v.mode === 'break') {
-    r.V72 = 'a break is on: its loop stays';
+    r.V72 = 'a break is on: one loop, a swap every 16 bars';
     r.V85 = 'a break is on: no hyper';
   }
   if (v.silence) r.V74 = 'no sound: black screen';
+  if (v.calme) r.V116 = 'quiet: the picture holds until the sound comes back';
   if (v.mode === 'suspension') r.V82 = 'a suspension is on';
   const moment = {
     plein: 'full sound: three screens, a cut on every hit',
     allégé: 'lighter sound: two screens at most, slower cuts',
-    relance: 'the drop comes back hard: new loop on the kick, then a burst',
-    montée: 'building up: a burst only on dense hi-hats or a fast roll',
+    relance: 'the drop comes back hard: a burst, the new loop waits for the next sequence',
+    montée: 'building up in a break: one loop, no burst',
   }[v.moment];
   if (moment) r.V111 = moment;
   if (Number(v.fondu_s) > 0) r.V113 = `ambient: ${v.fondu_s} s opacity fades, slow swaps`;
@@ -857,7 +948,7 @@ const VITRINE = [
     onglet: 'Kick, snare, hi‑hat',
     titre: 'Cuts move from the kick to the snare to the hi-hat',
     phrase:
-      'Each drop or break opens with a cut on every kick the ear hears. A beat with no kick cuts nothing: the picture moves on only at the first beat of the bar. Then the cuts move to the snare, and to the hi-hat when the end seems near, so the edit speeds up before the change. The next drop or break starts again on the kick.',
+      'Each drop opens with a cut on every kick the ear hears. A beat with no kick cuts nothing: the picture moves on only at the first beat of the bar. Then the cuts move to the snare, and to the hi-hat when the end seems near, so the edit speeds up before the change. The next drop starts again on the kick. A break never changes loop on a hit.',
   },
   {
     cle: 'break',
@@ -865,7 +956,7 @@ const VITRINE = [
     onglet: 'Break',
     titre: 'A break keeps its loop',
     phrase:
-      'In a chorus, the loops keep turning. When a break settles in, one loop stays on screen until the music comes back.',
+      'In a chorus, the loops keep turning. In a break, one loop stays on screen on its own, and makes way for one other only after 16 bars.',
   },
   {
     cle: 'silence',

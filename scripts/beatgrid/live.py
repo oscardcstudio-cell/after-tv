@@ -20,15 +20,13 @@ CHANCE_SUPERPOSITION = 0.15
 LUM_TROIS = 0.3
 VOISINAGE = 5
 CHANCE_SUIVANTE = 0.6
+THEME_PART = 1 / 3
+THEME_VISE = 0.4
+THEME_FENETRE_S = 120.0
 CHANCE_AILLEURS = 0.2
 ECART_VUES = 1
 THEME_MIN_LOOPS = 8
 INVITEE_PART = 1 / 10
-NEUVES_PAR_MINUTE = 3
-NEUVES_SOLO_PAR_MINUTE = 2
-NEUVES_FENETRE_S = 120.0
-RETOUR_RECENT_S = 600.0
-RETOUR_ABSENT_MIN_S = 30.0
 ECART_ECRAN_S = 15.0
 FILM_FENETRE_S = 1800.0
 FILM_MAX_LOOPS = 3
@@ -176,7 +174,19 @@ def est_old(tag) -> bool:
 
 def est_favori(tag) -> bool:
     return bool((tag or {}).get('favori'))
-MASQUE_TIENT_MESURES = 16
+MASQUE_MESURES = 2
+MASQUE_PHRASES_PLEINES = 4
+SECTIONS_SANS_MASQUE = ('break', 'suspension', 'hyper', 'one_shot')
+
+def masque_actif(mesure_dans_phrase: int, phrase_n: int, phrases_dans_sequence: int, section: str) -> bool:
+    if section in SECTIONS_SANS_MASQUE:
+        return False
+    if mesure_dans_phrase <= PHRASE_MESURES - MASQUE_MESURES:
+        return False
+    longue = max(phrase_n, phrases_dans_sequence) > MASQUE_PHRASES_PLEINES
+    if longue and phrase_n > MASQUE_PHRASES_PLEINES:
+        return (phrase_n - MASQUE_PHRASES_PLEINES) % 2 == 0
+    return True
 
 def est_masque(tag) -> bool:
     return bool((tag or {}).get('mask'))
@@ -277,7 +287,14 @@ class LiveMode:
         self.rafale = False
         self.dominante = False
         self.accent: set = set()
+        self.dominante_tenue = None
+        self._dominante_au_style = False
         self._sequence: list = []
+        self.sequence_n = None
+        self._epoque = 0
+        self._epoques = 0
+        self._sequence_avant = None
+        self._entree_seq: dict[int, int] = {}
         self.tempo_bpm: float | None = None
         self.tempo_morceau: float | None = None
         self._memoire: dict[str, list] = {}
@@ -311,7 +328,8 @@ class LiveMode:
         self._entrees: collections.deque = collections.deque()
         self._ecran_journal: collections.deque = collections.deque()
         self._ecran_dernier: tuple | None = None
-        self._neuves_t: dict = {'montage': collections.deque(), 'solo': collections.deque()}
+        self._theme_journal: collections.deque = collections.deque()
+        self._theme_dernier: tuple | None = None
         self._films_cache: tuple | None = None
         self.cues_on = True
         self.cues_by_column = cues_by_column
@@ -362,7 +380,10 @@ class LiveMode:
         if self.in_break:
             return self.set_break_screens(n, reserve)
         while len(self.columns) > n:
-            self._mettre_en_reserve(self.columns.pop())
+            i = len(self.columns) - 1
+            if self.columns[i] == self.dominante_tenue and i > 0:
+                i -= 1
+            self._mettre_en_reserve(self.columns.pop(i))
         while len(self.columns) < n:
             pick = (self._sortir_de_reserve(self.pool) if reserve else None) or self._free_column()
             if pick is None:
@@ -406,18 +427,9 @@ class LiveMode:
         if not vivier:
             return None
         vus = self._vus.setdefault(kind, [])
-        if kind == 'break' and self._neuves_epuisees(solo=True):
-            pick = self._tirer_retour(kind=kind)
-            if pick is not None:
-                if pick in vus:
-                    vus.remove(pick)
-                vus.append(pick)
-                return pick
-        neuves = [c for c in vivier if c not in vus and c not in self.columns]
+        neuves = self._jamais_vues([c for c in vivier if c not in vus and c not in self.columns])
         if not neuves:
-            derniere = vus[-1] if vus else None
-            vus.clear()
-            neuves = [c for c in vivier if c not in self.columns and c != derniere] or [c for c in vivier if c not in self.columns] or list(vivier)
+            neuves = [self._cycle_epuise(vus, [c for c in vivier if c not in self.columns] or list(vivier))]
         if kind == 'hyper':
             dm = [c for c in neuves if self._est_dm(c)]
             autres = [c for c in neuves if not self._est_dm(c)]
@@ -463,8 +475,9 @@ class LiveMode:
         self._vues = {colonnes[p]: n for p, n in par_chemin.items() if p in colonnes}
 
     def memoire(self, cle_de) -> dict:
-        cles = {c: cle_de(c) for c in set(self._vues) | set(self._ecran_s) | {c for vus in self._vus.values() for c in vus}}
-        return {'vues': {cles[c]: n for c, n in self._vues.items() if cles.get(c)}, 'ecran_s': {cles[c]: round(s, 1) for c, s in self._ecran_s.items() if cles.get(c)}, 'vus': {k: [cles[c] for c in vus if cles.get(c)] for k, vus in self._vus.items()}}
+        cles = {c: cle_de(c) for c in set(self._vues) | set(self._ecran_s) | set(self._vu_t) | {c for vus in self._vus.values() for c in vus}}
+        now = self.horloge()
+        return {'vues': {cles[c]: n for c, n in self._vues.items() if cles.get(c)}, 'ecran_s': {cles[c]: round(s, 1) for c, s in self._ecran_s.items() if cles.get(c)}, 'vus': {k: [cles[c] for c in vus if cles.get(c)] for k, vus in self._vus.items()}, 'vu_il_y_a_s': {cles[c]: round(max(0.0, now - t), 1) for c, t in self._vu_t.items() if cles.get(c)}}
 
     def reprendre_memoire(self, memoire: dict, colonne_de) -> None:
         if not isinstance(memoire, dict):
@@ -478,6 +491,10 @@ class LiveMode:
             if isinstance(cles, list):
                 cols = [colonne_de(k) for k in cles]
                 self._vus[kind] = [c for c in cols if c is not None]
+        now = self.horloge()
+        for c, age in _cols(memoire.get('vu_il_y_a_s')).items():
+            if c not in self._vu_t:
+                self._vu_t[c] = now - max(0.0, float(age))
 
     def _enter_break(self, kind: str='break') -> None:
         if not self._solo_pool(kind):
@@ -497,7 +514,7 @@ class LiveMode:
         self.solo_kind = kind
         prete = [] if meme_mode else self._memoire.pop(kind, [])
         vus = self._vus.setdefault(kind, [])
-        prete = [c for c in prete if c in self._solo_pool(kind)]
+        prete = [c for c in prete if c in self._solo_pool(kind) and (not self.d_une_autre_sequence(c))]
         if prete and self.reprises_max is not None:
             if self._reprises.get(kind, 0) >= self.reprises_max:
                 prete = []
@@ -542,12 +559,14 @@ class LiveMode:
                 if pick is not None and pick not in self.mask_pool:
                     self.columns[i] = pick
                     change = True
+        if slot is None:
+            self._masque_tenu = None
         if slot is None or slot >= len(self.columns) or self.columns[slot] in self.mask_pool:
             return change
         m = self.mesure_courante
         if self._masque_tenu and m is not None:
             col, depuis = self._masque_tenu
-            if m - depuis < MASQUE_TIENT_MESURES and col in self.mask_pool and (col not in self.columns):
+            if m - depuis < PHRASE_MESURES and col in self.mask_pool and (col not in self.columns):
                 self.columns[slot] = col
                 return True
         vus = self._vus.setdefault('mask', [])
@@ -605,7 +624,7 @@ class LiveMode:
                 self._cue_offset += 1
                 trop = self.films_trop_vus() if self.en_autopilot else set()
                 for i, c in enumerate(list(self.columns)):
-                    if self.film(c) in trop:
+                    if self.film(c) in trop and c != self.dominante_tenue:
                         pick = self._free_column(remplace=c)
                         if pick is not None and pick not in self.columns:
                             self.columns[i] = pick
@@ -634,13 +653,54 @@ class LiveMode:
         self.columns = nouvelles or avant
         self._cue_offset += 1
 
+    def ouvrir_sequence(self, n, reprise: bool=False) -> None:
+        avant = self._sequence_avant
+        if reprise and avant is not None and (avant[0] == n):
+            self.sequence_n, self._epoque, self._sequence = (n, avant[1], list(avant[2]))
+            self._sequence_avant = None
+            return
+        if self.sequence_n is not None:
+            self._sequence_avant = (self.sequence_n, self._epoque, list(self._sequence))
+        self._epoques += 1
+        self.sequence_n, self._epoque, self._sequence = (n, self._epoques, [])
+        for c in self.columns:
+            self._entree_seq.setdefault(c, self._epoque)
+
+    @property
+    def loops_de_la_sequence(self) -> set:
+        if self.sequence_n is None:
+            return set()
+        return {c for c, e in self._entree_seq.items() if e == self._epoque}
+
+    def d_une_autre_sequence(self, c) -> bool:
+        e = self._entree_seq.get(c)
+        return self.sequence_n is not None and e is not None and (e != self._epoque)
+
+    def _jamais_vues(self, neuves: list) -> list:
+        return [c for c in neuves if c not in self._entree_seq] or neuves
+
+    def _par_anciennete(self, candidats) -> list:
+        return sorted(candidats, key=lambda c: (self._vu_t.get(c, float('-inf')), c))
+
+    def _cycle_epuise(self, vus: list, libres: list):
+        anciennes = self._par_anciennete(libres)
+        rendues = set(anciennes[:max(1, len(anciennes) // 2)])
+        vus[:] = [c for c in vus if c not in rendues]
+        return anciennes[0]
+
     def _retour_dans_la_sequence(self, sortante: int):
         self._sequence = [c for c in self._sequence if c in self.pool and c != sortante]
-        self._sequence.append(sortante)
+        if not self.d_une_autre_sequence(sortante):
+            self._sequence.append(sortante)
         if len(self._sequence) < SEQUENCE_SATELLITES:
             return None
         permises = set(self.permises_au_tempo(list(self._sequence)))
-        return next((c for c in self._sequence if c not in self.columns and c != sortante and (c in permises)), None)
+        prets = [c for c in self._sequence if c not in self.columns and c != sortante and (c in permises)]
+        restent = [c for c in self.columns if c != sortante]
+        proches = self._voisines_du_theme(prets, self._neuves_du_montage(), restent=restent)
+        if proches:
+            return proches[0] if proches[0] in prets else None
+        return next(iter(prets), None)
 
     def replace_column(self, column: int) -> bool:
         if column not in self.columns:
@@ -651,7 +711,7 @@ class LiveMode:
         pick = None
         if self.dominante and self.solo_kind is None and (column != self.colonne_dominante()):
             pick = self._retour_dans_la_sequence(column)
-        elif self.dominante and self.solo_kind is None:
+        elif self.dominante and self.solo_kind is None and (self.sequence_n is None):
             self._sequence = []
         if pick is None:
             pick = self._free_column(pres_de=column, remplace=column)
@@ -662,13 +722,16 @@ class LiveMode:
         return True
 
     def _rouler(self) -> None:
-        neuve = self._free_column(pres_de=self.columns[-1] if self.columns else None, remplace=self.columns[0] if self.columns else None)
+        gardees = {c for c in (self.protegee, self.dominante_tenue) if c is not None}
+        sort = 0
+        if self.columns and self.columns[0] in gardees and (len(self.columns) > 1):
+            sort = next((i for i, c in enumerate(self.columns) if c not in gardees), None)
+            if sort is None:
+                return
+        neuve = self._free_column(pres_de=self.columns[-1] if self.columns else None, remplace=self.columns[sort] if self.columns else None)
         if neuve is None:
             return
-        if self.columns[0] == self.protegee and len(self.columns) > 1:
-            self.columns = [self.columns[0]] + self.columns[2:] + [neuve]
-        else:
-            self.columns = self.columns[1:] + [neuve]
+        self.columns = self.columns[:sort] + self.columns[sort + 1:] + [neuve]
         self._cue_offset += 1
 
     def next_break_nearby(self) -> None:
@@ -713,12 +776,17 @@ class LiveMode:
         if not humains:
             return None
         vus = self._vus.setdefault('drop', [])
-        humains = [c for c in humains if c not in vus] or humains
+        humains = self._jamais_vues([c for c in humains if c not in vus]) or self._par_anciennete(humains)[:max(1, len(humains) // 2)]
         ailleurs = {self.themes.get(c) for c in self.columns}
         humains = [c for c in humains if self.themes.get(c) not in ailleurs] or humains
-        if self.dominante and len(self.columns) == 1:
+        tenue = self.dominante_tenue in self.columns
+        if (self.dominante or tenue) and len(self.columns) == 1:
             return None
-        slot = len(self.columns) - 1 if self.columns[0] == self.protegee or self.dominante else 0
+        slot = len(self.columns) - 1 if self.columns[0] == self.protegee or self.dominante or tenue else 0
+        if self.columns[slot] == self.dominante_tenue:
+            slot = next((i for i, c in enumerate(self.columns) if c not in (self.dominante_tenue, self.protegee)), None)
+            if slot is None:
+                return None
         humains = self._moins_montrees(self._sous_plafond(humains))
         mini = min((self._vues.get(c, 0) for c in humains))
         pick = random.choice([c for c in humains if self._vues.get(c, 0) == mini])
@@ -806,7 +874,21 @@ class LiveMode:
         return garde
 
     def colonne_dominante(self):
+        if self.dominante_tenue is not None and self.dominante_tenue in self.columns:
+            return self.dominante_tenue
         return next((c for c in self.columns if c in self.accent), self.columns[0] if self.columns else None)
+
+    def changer_dominante(self) -> None:
+        dom = self.colonne_dominante()
+        if dom is None or self.solo_kind is not None:
+            return
+        place = self.columns.index(dom)
+        self._dominante_au_style = True
+        try:
+            self.replace_column(dom)
+        finally:
+            self._dominante_au_style = False
+        self.dominante_tenue = self.columns[place]
 
     def _pas_dominante(self) -> list:
         dom = self.colonne_dominante()
@@ -876,31 +958,20 @@ class LiveMode:
         if kind in ('break', 'suspension', 'hyper'):
             vus = self._vus.get(kind, [])
             libres = [c for c in self._solo_pool(kind) if c not in self.columns and c not in vus]
-            retour = self._tirer_retour(kind=kind) if kind == 'break' and self._neuves_epuisees(solo=True) else None
-            if retour is not None:
-                self._memoire[kind] = [retour]
-            elif libres:
+            if libres:
                 self._memoire[kind] = [random.choice(self._moins_montrees(self._sous_plafond(libres)))]
             return
         libre = [c for c in self.pool if c not in self.columns]
         vus = self._vus.get('drop', [])
-        libre = [c for c in libre if c not in vus] or libre
         n = min(len(libre), len(self.columns) or 1)
-        prets = []
-        if self._neuves_epuisees():
-            now = self.horloge()
-            trop = self.films_trop_vus()
-            entrees = collections.Counter((c for t, c in self._entrees if now - t <= FILM_FENETRE_S))
-            recentes = [c for c in self.pool if c not in self.columns and c in self._vu_t and (RETOUR_ABSENT_MIN_S <= now - self._vu_t[c] <= RETOUR_RECENT_S) and (self.film(c) not in trop)]
-            prets = sorted(recentes, key=lambda c: (entrees[c], self._ecran_s.get(c, 0.0)))[:n]
-        libre = [c for c in libre if c not in prets]
-        if libre and len(prets) < n:
-            choix = self._moins_montrees(self._sous_plafond(libre))
-            if len(choix) < n - len(prets):
-                choix = libre
-            prets += random.sample(choix, n - len(prets))
-        if prets:
-            self._memoire[kind] = prets
+        neuves = [c for c in libre if c not in vus]
+        if len(neuves) < n:
+            neuves += self._par_anciennete([c for c in libre if c not in neuves])[:n - len(neuves)]
+        if neuves and n:
+            choix = self._moins_montrees(self._sous_plafond(neuves))
+            if len(choix) < n:
+                choix = neuves
+            self._memoire[kind] = random.sample(choix, n)
 
     def snapshot(self) -> dict:
         return {'colonnes': list(self.columns), 'chemins': [self.paths_by_column.get(c) for c in self.columns], 'mode': self.solo_kind, 'trigger': self.trigger, 'hold_max': self.hold_max, 'rafale': self.rafale}
@@ -949,6 +1020,7 @@ class LiveMode:
     def pattern(self) -> 'sequencer.Pattern':
         motif = self._motif()
         self._noter_ecran(sorted({pas.column for pas in motif.steps}))
+        self._noter_theme()
         return motif
 
     def _noter_ecran(self, colonnes: list) -> None:
@@ -966,13 +1038,9 @@ class LiveMode:
                         self._ecran_journal.append((now, c, part))
         for c in colonnes:
             if c not in avant:
-                vu = self._vu_t.get(c)
-                if vu is None or now - vu > RETOUR_RECENT_S:
-                    if self.solo_kind == 'break':
-                        self._neuves_t['solo'].append(now)
-                    elif self.solo_kind not in ('suspension', 'hyper'):
-                        self._neuves_t['montage'].append(now)
                 self._entree_t[c] = now
+                if self.sequence_n is not None:
+                    self._entree_seq[c] = self._epoque
                 self._entrees.append((now, c))
             self._vu_t[c] = now
         while self._entrees and now - self._entrees[0][0] > FILM_FENETRE_S:
@@ -980,6 +1048,53 @@ class LiveMode:
         while self._ecran_journal and now - self._ecran_journal[0][0] > FILM_FENETRE_S:
             self._ecran_journal.popleft()
         self._ecran_dernier = (now, list(colonnes))
+
+    @staticmethod
+    def meme_theme(a: int, b: int) -> bool:
+        return abs(a - b) <= VOISINAGE
+
+    def _en_meme_theme(self, cols) -> int:
+        return sum((any((self.meme_theme(a, b) for b in cols if b != a)) for a in cols))
+
+    def _noter_theme(self) -> None:
+        now = self.horloge()
+        if self._theme_dernier is not None:
+            t, cols = self._theme_dernier
+            if len(cols) >= 2 and now > t:
+                self._theme_journal.append((now, now - t, len(cols), self._en_meme_theme(cols)))
+        while self._theme_journal and now - self._theme_journal[0][0] > THEME_FENETRE_S:
+            self._theme_journal.popleft()
+        self._theme_dernier = (now, list(self.columns) if self.solo_kind is None else [])
+
+    def part_meme_theme(self):
+        now = self.horloge()
+        seg = [(d, n, m) for fin, d, n, m in self._theme_journal if now - fin <= THEME_FENETRE_S]
+        if self._theme_dernier is not None:
+            t, cols = self._theme_dernier
+            if len(cols) >= 2 and now > t:
+                seg.append((now - t, len(cols), self._en_meme_theme(cols)))
+        tot = sum((d * n for d, n, _m in seg))
+        return sum((d * m for d, _n, m in seg)) / tot if tot > 0 else None
+
+    def _theme_a_rattraper(self) -> bool:
+        part = self.part_meme_theme()
+        return part is not None and part < THEME_VISE
+
+    def _neuves_du_montage(self) -> list:
+        vus = self._vus.get('drop', [])
+        return [c for c in self.pool if c not in self.columns and c not in vus and (c not in self._entree_seq)]
+
+    def _voisines_du_theme(self, *groupes, restent):
+        if self.solo_kind is not None or not restent or (not self._theme_a_rattraper()):
+            return []
+        dom = self.colonne_dominante() if self.dominante else None
+        refs = [[dom], [c for c in restent if c != dom]] if dom in restent else [list(restent)]
+        for ref in refs:
+            for candidats in groupes:
+                proches = [c for c in candidats if any((self.meme_theme(c, r) for r in ref))]
+                if proches:
+                    return proches
+        return []
 
     def _moins_montrees(self, candidats: list) -> list:
         if len(candidats) < 2:
@@ -1034,45 +1149,6 @@ class LiveMode:
     @property
     def en_autopilot(self) -> bool:
         return self.reprises_max is not None
-
-    def _neuves_epuisees(self, solo: bool=False) -> bool:
-        if not self.en_autopilot:
-            return False
-        now = self.horloge()
-        file = self._neuves_t['solo' if solo else 'montage']
-        while file and now - file[0] > NEUVES_FENETRE_S:
-            file.popleft()
-        par_minute = NEUVES_SOLO_PAR_MINUTE if solo else NEUVES_PAR_MINUTE
-        return bool(file) and now - file[-1] < 60.0 / par_minute
-
-    def _tirer_retour(self, remplace=None, kind=None):
-        now = self.horloge()
-        restent = [c for c in self.columns if c != remplace]
-        vivier = set(self._solo_pool(kind) if kind else self.pool)
-        derniere = (self._vus.get(kind) or [None])[-1] if kind else None
-        cands = [c for c, t in self._vu_t.items() if RETOUR_ABSENT_MIN_S <= now - t <= RETOUR_RECENT_S and c in vivier and (c not in self.columns) and (c != remplace) and (c != derniere)]
-        if kind is None:
-            if self.accent and (not any((c in self.accent for c in restent))):
-                cands = [c for c in cands if c in self.accent]
-            cands = self.permises_au_tempo(self._freine_dm(cands)) if cands else cands
-        if not cands:
-            return None
-        ref = restent or ([remplace] if remplace is not None else [])
-        if ref and self.tags_by_column:
-            p = self._poids_tags()
-            liees = [c for c in cands if sum((etiquettes.affinite(self.etiquettes(r), self.etiquettes(c), p) for r in ref)) > 0]
-            cands = liees or cands
-        trop = self.films_trop_vus()
-        cands = [c for c in cands if self.film(c) not in trop]
-        if not cands:
-            return None
-        secs = self.secondes_films()
-        entrees = collections.Counter((c for t, c in self._entrees if now - t <= FILM_FENETRE_S))
-        pick = min(cands, key=lambda c: (secs.get(self.film(c), 0.0), entrees[c], self._ecran_s.get(c, 0.0), self._vu_t.get(c, 0.0)))
-        self._vues[pick] = self._vues.get(pick, 0) + 1
-        if kind is None:
-            self._note_lien(pick, restent, remplace, 'retour')
-        return pick
 
     def _motif(self) -> 'sequencer.Pattern':
         if self.solo_kind == 'one_shot':
@@ -1184,12 +1260,7 @@ class LiveMode:
 
     def _free_column(self, pres_de=None, remplace=None):
         pick = None
-        if self.solo_kind is None and self._neuves_epuisees():
-            pick = self._tirer_retour(remplace)
-            if pick is not None:
-                self._compte_dm(pick)
-                return pick
-        if self.solo_kind is None and random.random() < INVITEE_PART:
+        if self.solo_kind is None and (not (self._dominante_au_style and self.accent)) and (random.random() < INVITEE_PART) and (not self._theme_a_rattraper()):
             pick = self._tirer_invitee()
         if pick is None:
             pick = self._tire_colonne(pres_de, remplace)
@@ -1207,10 +1278,12 @@ class LiveMode:
         if not libres:
             return None
         vus = self._vus.setdefault('invitee', [])
-        neuves = [c for c in libres if c not in vus]
+        neuves = self._jamais_vues([c for c in libres if c not in vus])
         if not neuves:
-            vus.clear()
-            neuves = libres
+            drop_vus = self._vus.get('drop', [])
+            if self.sequence_n is not None and any((c not in drop_vus for c in self.pool)):
+                return None
+            neuves = [self._cycle_epuise(vus, libres)]
         pick = random.choice(self._moins_montrees(self._sous_plafond(neuves)))
         vus.append(pick)
         self._vues[pick] = self._vues.get(pick, 0) + 1
@@ -1219,7 +1292,7 @@ class LiveMode:
     def _tire_colonne(self, pres_de=None, remplace=None):
         vivier = self._solo_pool(self.solo_kind) if self.solo_kind else self.pool
         if self.solo_kind is None and self.accent:
-            if not any((c in self.accent for c in self.columns if c != remplace)):
+            if self._dominante_au_style or not any((c in self.accent for c in self.columns if c != remplace)):
                 vivier = [c for c in vivier if c in self.accent] or vivier
         if self.solo_kind != 'hyper':
             vivier = self._freine_dm(vivier)
@@ -1229,12 +1302,10 @@ class LiveMode:
         if self.solo_kind is None:
             free = self.permises_au_tempo(free)
         vus = self._vus.setdefault(self.solo_kind or 'drop', [])
-        hors_ecran = free
-        neuves = [c for c in free if c not in vus]
+        hors_ecran = [c for c in free if not self.d_une_autre_sequence(c)]
+        neuves = self._jamais_vues([c for c in free if c not in vus])
         if not neuves:
-            derniere = vus[-1] if vus else None
-            vus.clear()
-            neuves = [c for c in free if c != derniere] or free
+            neuves = [self._cycle_epuise(vus, free)]
         free = self._sous_plafond(neuves)
         if self.solo_kind is None:
             free = self.au_tempo(free)
@@ -1258,6 +1329,9 @@ class LiveMode:
             for ecart in sorted({abs(self.palier(c) - self.palier_vise) for c in free}):
                 groupe = [c for c in free if abs(self.palier(c) - self.palier_vise) == ecart]
                 palier = [c for c in tous if abs(self.palier(c) - self.palier_vise) == ecart]
+                au_vivier = sum((abs(self.palier(c) - self.palier_vise) == ecart for c in vivier))
+                if au_vivier < THEME_MIN_LOOPS <= len(vivier) - au_vivier:
+                    continue
                 if _fraiches(groupe, palier):
                     free = groupe
                     break
@@ -1279,6 +1353,12 @@ class LiveMode:
             vus.append(pick)
             self._note_lien(pick, restent, remplace, regle)
             return pick
+        if self.solo_kind is None:
+            voisines = self._voisines_du_theme(_fraiches(free, mini), _fraiches(tous, tous), restent=restent)
+            if voisines and regle == 'tags':
+                voisines = [c for c in voisines if self._mieux_liees([c], restent, remplace)]
+            if voisines:
+                return _prendre(voisines)
         depart = getattr(self, '_derniere_tiree', None)
         if depart is None:
             depart = pres_de

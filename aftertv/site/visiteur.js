@@ -21,6 +21,10 @@ const T = {
   invitation: 'Play some music, and twelve volumes of film cut themselves to it, live.',
   invitationSansCapture: 'Pick a sound source and the film cuts itself to it, live.',
   ordinateur: 'Listen to computer sound',
+  onglets: 'Listen to a browser tab',
+  ongletsNote: 'YouTube, SoundCloud, Spotify… playing in another tab',
+  sOnglets: 'Browser tab',
+  consigneOnglets: 'Pick the tab playing the music, keep “Also share tab audio” on, then Share.',
   radio: 'Listen with Intergalactic FM',
   creditRadio: 'The radio plays courtesy of ',
   suggestion: 'No sound is coming in. Listen with Intergalactic FM.',
@@ -267,6 +271,7 @@ function installerVisiteur(api) {
   }
   const r0 = lireReglages();
   let source = null;
+  let surface = 'ecran';
   let entreesCarte = [];
   let appareilCarte = null;
   let radioN = r0.radio;
@@ -435,7 +440,7 @@ function installerVisiteur(api) {
       }
     });
   }
-  function lancer(src, { n, depuis = 'panneau', lien = false } = {}) {
+  function lancer(src, { n, depuis = 'panneau', lien = false, onglets = false } = {}) {
     clearTimeout(relanceRadio);
     relanceRadio = null;
     if (depuis === 'panneau') retourRadio = src !== 'radio' && source === 'radio' ? radioN : null;
@@ -446,6 +451,7 @@ function installerVisiteur(api) {
       ecrireReglages({ ...lireReglages(), radio: radioN });
     }
     source = src;
+    surface = src === 'system' && onglets ? 'onglets' : 'ecran';
     genre = null;
     tempo = null;
     temps = -1;
@@ -468,7 +474,12 @@ function installerVisiteur(api) {
       if (!direct()) signalerMoteur();
       promesse = Promise.resolve();
     } else {
-      const options = src === 'radio' ? { radio: radioN } : {};
+      const options =
+        src === 'radio'
+          ? { radio: radioN }
+          : src === 'system' && surface === 'onglets'
+            ? { onglets: true }
+            : {};
       if (src === 'mic') {
         const m = demanderMicro();
         if (m) options.micro = m;
@@ -567,13 +578,125 @@ function installerVisiteur(api) {
     });
     a.play().catch(rate);
   }
+  function schemaPartage(surfaceOnglets) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const n = (tag, at, texte) => {
+      const e = document.createElementNS(NS, tag);
+      for (const k in at) e.setAttribute(k, at[k]);
+      if (texte != null) e.textContent = texte;
+      return e;
+    };
+    const svg2 = n('svg', {
+      viewBox: '0 0 340 204',
+      class: 'schema-partage',
+      'aria-hidden': 'true',
+      focusable: 'false',
+    });
+    const point = (x, y, num) => {
+      svg2.append(
+        n('circle', { cx: x, cy: y, r: 7.5, class: 'sp-point' }),
+        n('text', { x, y: y + 3.2, class: 'sp-num', 'text-anchor': 'middle' }, String(num)),
+      );
+    };
+    let site = 'this site';
+    try {
+      site = location.hostname || site;
+    } catch {}
+    svg2.append(n('rect', { x: 0.5, y: 0.5, width: 339, height: 203, rx: 4, class: 'sp-cadre' }));
+    svg2.append(n('text', { x: 14, y: 23, class: 'sp-texte sp-titre' }, 'Choose what to share with ' + site));
+    const noms = ['Chrome Tab', 'Window', 'Entire Screen'];
+    const vise = surfaceOnglets ? 0 : 2;
+    noms.forEach((nom, i) => {
+      const x = 14 + i * 104;
+      svg2.append(
+        n('rect', { x, y: 34, width: 98, height: 22, rx: 2, class: i === vise ? 'sp-vise' : 'sp-trait' }),
+      );
+      svg2.append(
+        n(
+          'text',
+          {
+            x: x + 49,
+            y: 48.5,
+            'text-anchor': 'middle',
+            class: i === vise ? 'sp-texte sp-sur-plein' : 'sp-texte',
+          },
+          nom,
+        ),
+      );
+    });
+    point(14 + vise * 104 + 98, 34, 1);
+    if (surfaceOnglets) {
+      [0, 1, 2].forEach((i) => {
+        const y = 64 + i * 26;
+        svg2.append(
+          n('rect', {
+            x: 14,
+            y,
+            width: 312,
+            height: 22,
+            rx: 2,
+            class: i === 1 ? 'sp-vise-doux' : 'sp-trait',
+          }),
+        );
+        svg2.append(n('circle', { cx: 28, cy: y + 11, r: 5, class: 'sp-trait' }));
+        svg2.append(n('line', { x1: 42, y1: y + 11, x2: 120 + i * 34, y2: y + 11, class: 'sp-trait' }));
+      });
+      point(326, 64 + 26 + 11, 2);
+    } else {
+      [0, 1].forEach((i) => {
+        const x = 14 + i * 160;
+        svg2.append(
+          n('rect', {
+            x,
+            y: 64,
+            width: 152,
+            height: 76,
+            rx: 2,
+            class: i === 0 ? 'sp-vise-doux' : 'sp-trait',
+          }),
+        );
+        svg2.append(n('rect', { x: x + 16, y: 76, width: 120, height: 42, rx: 1, class: 'sp-trait' }));
+        svg2.append(n('line', { x1: x + 56, y1: 128, x2: x + 96, y2: 128, class: 'sp-trait' }));
+      });
+      point(14 + 152, 64, 2);
+    }
+    svg2.append(n('line', { x1: 14, y1: 152, x2: 326, y2: 152, class: 'sp-trait' }));
+    svg2.append(n('rect', { x: 14, y: 168, width: 26, height: 14, rx: 7, class: 'sp-vise' }));
+    svg2.append(n('circle', { cx: 33, cy: 175, r: 4.5, class: 'sp-bouton-rond' }));
+    svg2.append(
+      n(
+        'text',
+        { x: 48, y: 178, class: 'sp-texte' },
+        surfaceOnglets ? 'Also share tab audio' : 'Also share system audio',
+      ),
+    );
+    point(40, 168, 3);
+    svg2.append(n('rect', { x: 216, y: 164, width: 50, height: 22, rx: 2, class: 'sp-trait' }));
+    svg2.append(n('text', { x: 241, y: 178.5, 'text-anchor': 'middle', class: 'sp-texte' }, 'Cancel'));
+    svg2.append(
+      n('rect', { x: 274, y: 164, width: 52, height: 22, rx: 2, class: 'sp-partager', stroke: '#8ab4f8' }),
+    );
+    svg2.append(
+      n(
+        'text',
+        { x: 300, y: 178.5, 'text-anchor': 'middle', class: 'sp-texte sp-texte-partager', fill: '#8ab4f8' },
+        'Share',
+      ),
+    );
+    point(326, 164, 4);
+    return svg2;
+  }
   function montrerConsignePartage(src) {
     let c = $('consigne-partage');
     if (!c) {
       c = el('div', { id: 'consigne-partage', role: 'status' }, el('p'));
       document.body.append(c);
     }
-    c.querySelector('p').textContent = src === 'tab' ? T.consigneOnglet : T.consigneSysteme;
+    const onglets = src === 'tab' || surface === 'onglets';
+    c.querySelector('p').textContent =
+      src === 'tab' ? T.consigneOnglet : surface === 'onglets' ? T.consigneOnglets : T.consigneSysteme;
+    c.querySelector('svg')?.remove();
+    c.prepend(schemaPartage(onglets));
     c.hidden = false;
   }
   function cacherConsignePartage() {
@@ -703,7 +826,7 @@ function installerVisiteur(api) {
     if (code === 'pas_de_son') {
       erreur = {
         texte: T.pasDeSon,
-        actions: [{ texte: T.reessayer, action: () => choisir('system') }, radio, micro],
+        actions: [{ texte: T.reessayer, action: reessayerSysteme() }, radio, micro],
       };
     } else if (code === 'non_supporte') {
       erreur = {
@@ -728,7 +851,7 @@ function installerVisiteur(api) {
     } else if (src === 'system') {
       erreur = {
         texte: T.partageRate,
-        actions: [{ texte: T.reessayer, action: () => choisir('system') }, radio, micro],
+        actions: [{ texte: T.reessayer, action: reessayerSysteme() }, radio, micro],
       };
     } else {
       console.warn('échec sans message', e);
@@ -737,6 +860,10 @@ function installerVisiteur(api) {
     if (depuis === 'entree' && api.phase() !== 'entree') api.revenir();
     if (api.phase() === 'entree') montrerErreurEntree();
     majTout();
+  }
+  function reessayerSysteme() {
+    const onglets = surface === 'onglets';
+    return () => choisir('system', { onglets });
   }
   function choisir(src, opts = {}) {
     if (api.phase() === 'entree') {
@@ -998,6 +1125,11 @@ function installerVisiteur(api) {
       audienceUneFois();
     },
   });
+  const boutonOnglets = () => ({
+    texte: T.onglets,
+    note: T.ongletsNote,
+    action: () => choisir('system', { onglets: true }),
+  });
   let entreeEnErreur = false;
   let variante = null;
   let principalPartage = false;
@@ -1054,6 +1186,7 @@ function installerVisiteur(api) {
       erreur: true,
       principal,
       radios: radiosEntree(),
+      onglet: peutCapter && !direct() ? boutonOnglets() : null,
       secondaires: [...autres, voir],
     });
     majOccupe();
@@ -1078,6 +1211,16 @@ function installerVisiteur(api) {
   }
   function majOccupe() {
     majLien();
+    const o = $('entree-onglet-bouton');
+    if (o) {
+      const chauffe = !moteur && !moteurEchec;
+      o.disabled = chauffe;
+      if (chauffe) o.setAttribute('aria-busy', 'true');
+      else o.removeAttribute('aria-busy');
+      const t = o.querySelector('.onglet-texte');
+      const texte = chauffe ? T.chauffe : T.onglets;
+      if (t && t.textContent !== texte) t.textContent = texte;
+    }
     const p = $('entree-principal');
     if (!p) return;
     const occupe = principalPartage && !moteur && !moteurEchec;
@@ -1465,8 +1608,9 @@ function installerVisiteur(api) {
       const radios = [],
         entrees = [];
       if (peutCapter) {
-        const sys2 = ligne('system', T.sOrdinateur, () => choisir('system'));
-        sys2.append(
+        const tab = ligne('onglets', T.sOnglets, () => choisir('system', { onglets: true }));
+        tab.classList.add('source-onglets');
+        tab.append(
           el(
             'span',
             { class: 'meilleur' },
@@ -1474,7 +1618,8 @@ function installerVisiteur(api) {
             el('span', { html: FLECHE }),
           ),
         );
-        box.append(sys2, boutonLien(), ligneLecteur());
+        const sys = ligne('system', T.sOrdinateur, () => choisir('system'));
+        box.append(tab, sys, boutonLien(), ligneLecteur());
       } else box.append(boutonLien(), ligneLecteur());
       radios.push(
         el(
@@ -1561,30 +1706,42 @@ function installerVisiteur(api) {
       if (b.dataset.source === `radio-${radioN}`) b.dataset.derniere = 'true';
       else delete b.dataset.derniere;
     }
-    const sys = box.querySelector("[data-source='system']");
-    if (sys) {
+    for (const [cle, nom] of [
+      ['system', T.sOrdinateur],
+      ['onglets', T.sOnglets],
+    ]) {
+      const sys = box.querySelector(`[data-source='${cle}']`);
+      if (!sys) continue;
       const chauffe = !moteur && !moteurEchec;
       sys.disabled = !moteur;
       if (chauffe) sys.setAttribute('aria-busy', 'true');
       else sys.removeAttribute('aria-busy');
       const libelle = sys.firstElementChild;
-      const texte = chauffe ? T.chauffe : T.sOrdinateur;
+      const texte = chauffe ? T.chauffe : nom;
       if (libelle.textContent !== texte) libelle.textContent = texte;
     }
     for (const b of box.querySelectorAll(
-      "[data-source='system'], [data-source='mic'], [data-source='carte']",
+      "[data-source='system'], [data-source='onglets'], [data-source='mic'], [data-source='carte']",
     ))
       b.hidden = direct();
     majEntreesCarte();
     majLien();
-    const actuelle = source === 'radio' ? `radio-${radioN}` : source || 'off';
+    const actuelle =
+      source === 'radio'
+        ? `radio-${radioN}`
+        : source === 'system' && surface === 'onglets'
+          ? 'onglets'
+          : source || 'off';
     for (const b of box.querySelectorAll('[data-source]'))
       b.setAttribute('aria-checked', String(b.dataset.source === actuelle));
     const pliSources = box.querySelector('.autres-sources');
     if (pliSources) {
       pliSources.querySelector('summary').hidden = direct();
       if (direct()) pliSources.open = true;
-      else if (actuelle !== pliSources.dataset.actuelle && !['system', 'tab', 'off'].includes(actuelle))
+      else if (
+        actuelle !== pliSources.dataset.actuelle &&
+        !['system', 'onglets', 'tab', 'off'].includes(actuelle)
+      )
         pliSources.open = true;
       pliSources.dataset.actuelle = actuelle;
     }
@@ -1854,19 +2011,37 @@ function installerVisiteur(api) {
     { id: 'suggestion-radio', role: 'region', 'aria-label': T.radio, hidden: true },
     el('p', { class: 'suggestion-titre', id: 'suggestion-titre' }, T.suggestion),
     el(
-      'button',
-      {
-        class: 'ordi-suggestion',
-        type: 'button',
-        id: 'suggestion-ordi',
-        hidden: true,
-        onclick: () => {
-          visibleJusqua = 0;
-          choisir('system');
+      'div',
+      { class: 'capter-suggestion' },
+      el(
+        'button',
+        {
+          class: 'ordi-suggestion onglets-suggestion',
+          type: 'button',
+          id: 'suggestion-onglets',
+          hidden: true,
+          onclick: () => {
+            visibleJusqua = 0;
+            choisir('system', { onglets: true });
+          },
         },
-      },
-      el('span', {}, T.sOrdinateur),
-      el('span', { class: 'meta' }, T.sMeilleur),
+        el('span', {}, T.sOnglets),
+        el('span', { class: 'meta' }, T.sMeilleur),
+      ),
+      el(
+        'button',
+        {
+          class: 'ordi-suggestion',
+          type: 'button',
+          id: 'suggestion-ordi',
+          hidden: true,
+          onclick: () => {
+            visibleJusqua = 0;
+            choisir('system');
+          },
+        },
+        el('span', {}, T.sOrdinateur),
+      ),
     ),
     el(
       'button',
@@ -1915,6 +2090,7 @@ function installerVisiteur(api) {
   function remplirSuggestion() {
     const ordi = peutCapter && source !== 'system' && source !== 'loopback';
     $('suggestion-ordi').hidden = !ordi;
+    $('suggestion-onglets').hidden = !ordi;
     const mutantJoue = source === 'radio' && estMutant(radioN);
     $('suggestion-mutant').hidden = mutantJoue;
     $('suggestion-credit-mutant').hidden = mutantJoue;

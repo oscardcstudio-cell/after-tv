@@ -45,6 +45,8 @@ def cles_services(chemin: str | None=None) -> dict:
         c['discogs_token'] = env('DISCOGS_TOKEN').strip()
     if env('GETSONGBPM_KEY'):
         c['getsongbpm_key'] = env('GETSONGBPM_KEY').strip()
+    if env('LASTFM_KEY'):
+        c['lastfm_key'] = env('LASTFM_KEY').strip()
     if env('ACRCLOUD_HOST') and env('ACRCLOUD_ACCESS_KEY') and env('ACRCLOUD_ACCESS_SECRET'):
         c['acrcloud'] = {'host': env('ACRCLOUD_HOST').strip(), 'access_key': env('ACRCLOUD_ACCESS_KEY').strip(), 'access_secret': env('ACRCLOUD_ACCESS_SECRET').strip()}
     return c
@@ -211,17 +213,23 @@ def enrichit(m: dict, cles: dict | None=None, lire=_json) -> dict:
     elif 'duree_s' not in out:
         out.update(essaie('itunes', lambda: duree_itunes(m, lire)))
     out.update(essaie('discogs', lambda: styles_discogs(m, cles.get('discogs_token'), lire)))
+    if cles.get('lastfm_key'):
+        import lastfm
+        out.update(essaie('lastfm', lambda: lastfm.tags(m, cles['lastfm_key'], lambda u: lire(u))))
     genres = list(m.get('genres') or [])
     mood = reconnait.mood_des_genres(genres + list(out.get('styles') or []))
     if mood:
         out['mood'] = mood
-    out['familles'] = familles(genres + list(out.get('genres_discogs') or []), out.get('styles'))
+    secours = [] if out.get('styles') else list(out.get('tags_lastfm') or [])
+    out['familles'] = familles(genres + list(out.get('genres_discogs') or []) + secours, out.get('styles'))
     from live import mood_des_familles
     if mood_des_familles(out['familles']):
         out['mood'] = mood_des_familles(out['familles'])
     out['sources_enrichies'] = vus
     return out
 FAMILLES = {'techno': {'techno', 'detroit techno', 'tribal', 'peak time techno', 'driving techno'}, 'hard techno, industriel': {'hard techno', 'industrial', 'ebm', 'schranz', 'industrial techno', 'noise techno', 'hardgroove', 'body music'}, 'acid': {'acid', 'acid techno'}, 'dub techno, deep': {'dub techno', 'deep techno', 'ambient techno', 'hypnotic techno'}, 'melodic techno': {'melodic techno', 'melodic house & techno', 'progressive techno', 'indie dance'}, 'house': {'house', 'deep house', 'acid house', 'chicago house', 'tribal house', 'garage house', 'afro house', 'funky house', 'progressive house', 'french house', 'italo house', 'soulful house', 'jackin house', 'electro house', 'hip-house', 'latin house'}, 'tech house, minimal': {'tech house', 'minimal', 'minimal techno', 'deep tech', 'minimal / deep tech'}, 'electro, synth': {'electro', 'electroclash', 'synth-pop', 'synthwave', 'new wave', 'italo-disco', 'idm', 'darkwave', 'future pop', 'electronic', 'leftfield', 'electronica'}, 'disco, funk, soul': {'disco', 'nu-disco', 'nu disco', 'funk', 'soul', 'boogie', 'r&b', 'funk / soul', 'afrobeat'}, 'hip hop, rap': {'hip hop', 'rap', 'trap', 'boom bap', 'grime', 'hip-hop/rap', 'hip-hop', 'gangsta', 'cloud rap', 'conscious'}, 'pop, rock, psyché': {'pop', 'rock', 'psychedelic rock', 'alternative rock', 'indie rock', 'art rock', 'alternative', 'indie pop', 'shoegaze', 'pop rock', 'psychedelic', 'indie', 'krautrock', 'post-punk', 'punk'}, 'trance, hard dance': {'trance', 'psy-trance', 'goa trance', 'hard trance', 'hardcore', 'hardstyle', 'gabber', 'hard dance', 'happy hardcore', 'eurodance'}, 'breaks, drum and bass': {'drum n bass', 'drum and bass', 'jungle', 'breakbeat', 'breaks', 'dubstep', 'uk garage', 'garage', 'bassline', 'dnb', 'footwork', 'big beat'}, 'ambiant, expérimental': {'ambient', 'downtempo', 'experimental', 'trip hop', 'chillout', 'drone', 'noise', 'new age', 'dub', 'abstract', 'musique concrète'}}
+for _fam, _noms in {'techno': ['dark techno', 'raw techno', 'warehouse techno'], 'hard techno, industriel': ['electro-industrial', 'industrial hardcore', 'rave'], 'acid': ['acid trance'], 'dub techno, deep': ['deep minimal'], 'melodic techno': ['melodic house', 'organic house'], 'house': ['amapiano', 'ambient house', 'ballroom house', 'disco house', 'filter house', 'ghetto house', 'gqom', 'hard house', 'kwaito', 'lo-fi house', 'outsider house'], 'tech house, minimal': ['microhouse', 'minimal house', 'rominimal'], 'electro, synth': ['coldwave', 'dance-punk', 'electro-disco', 'electropop', 'ghettotech', 'glitch', 'minimal synth', 'minimal wave', 'synthpop', 'vaporwave', 'witch house'], 'disco, funk, soul': ['balearic', 'balearic beat', 'boogie funk', 'cosmic disco', 'hi-nrg', 'neo-soul', 'post-disco', 'space disco'], 'hip hop, rap': ['alternative hip hop', 'drill', 'french hip hop', 'french rap', 'hardcore hip hop', 'jazz rap', 'memphis rap', 'phonk', 'pop rap', 'southern hip hop', 'uk drill'], 'pop, rock, psyché': ['art pop', 'dream pop', 'garage rock', 'neo-psychedelia', 'noise rock', 'post-rock', 'space rock', 'synth punk'], 'trance, hard dance': ['eurobeat', 'frenchcore', 'hard nrg', 'makina', 'progressive trance', 'psytrance', 'speedcore', 'uplifting trance'], 'breaks, drum and bass': ['2-step', 'baile funk', 'bass music', 'breakcore', 'jersey club', 'juke', 'liquid drum and bass', 'neurofunk', 'uk bass', 'uk funky', 'wonky'], 'ambiant, expérimental': ['ambient dub', 'dark ambient', 'deconstructed club', 'field recordings', 'illbient', 'microsound', 'sound collage']}.items():
+    FAMILLES[_fam] |= set(_noms)
 GENERIQUES = {'electronic', 'electronica', 'dance', 'music', 'pop', 'rock', 'alternative'}
 
 def familles(genres, styles=None) -> list[str]:

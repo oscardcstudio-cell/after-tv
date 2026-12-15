@@ -28,7 +28,8 @@ try:
     import voix_instruments
 except Exception:
     voix_instruments = None
-RETARD_S = 0.05
+RETARD_S = 0.02
+MARGE_S = 0.03
 KICK_PRES_S = 0.07
 KICK_SOURCES = ('libre', 'maison', 'page', 'les_deux')
 KICK_SOURCE = 'libre'
@@ -45,11 +46,15 @@ class Oreille:
         self.lecteur = sections.DetecteurTemps()
         self.kick = kick_mod.KickDetector(self.sr)
         self._kicks: list[float] = []
-        self.libre = kick_libre.KickLibre(self.sr) if kick_libre is not None else None
+        self.batterie = kick_libre.Batterie(self.sr) if kick_libre is not None else None
+        self.libre = self.batterie.kick if self.batterie is not None else None
         self._kicks_libre: list[float] = []
         self._n = -1
-        self._coups = {'caisses': kick_mod.KickDetector(self.sr, **kick_mod.CAISSE), 'hats': kick_mod.KickDetector(self.sr, **kick_mod.HIHAT), 'notes': kick_mod.KickDetector(self.sr, **kick_mod.NOTES)}
-        self._marques = {cle: [] for cle in self._coups}
+        self._coups = {'notes': kick_mod.KickDetector(self.sr, **kick_mod.NOTES)}
+        if self.batterie is None:
+            self._coups['caisses'] = kick_mod.KickDetector(self.sr, **kick_mod.CAISSE)
+            self._coups['hats'] = kick_mod.KickDetector(self.sr, **kick_mod.HIHAT)
+        self._marques = {cle: [] for cle in ('caisses', 'hats', 'notes')}
         self.ecoutes = {nom: classe() for nom, classe in ECOUTES.items()}
         self.memoire = memoire_set.MemoireSet() if memoire_set else None
         self.densite = densite.Densite() if densite else None
@@ -64,12 +69,27 @@ class Oreille:
             self.buffer.push(x, t0)
         self._kicks += self.kick.push(x, t0)
         del self._kicks[:-256]
-        if self.libre is not None:
+        if self.batterie is not None:
+            coups = self.batterie.pousse(x, t0)
+            self._kicks_libre += coups['kick']
+            del self._kicks_libre[:-256]
+            self._marques['caisses'] += coups['caisse']
+            self._marques['hats'] += coups['charleston']
+            del self._marques['caisses'][:-512], self._marques['hats'][:-512]
+        elif self.libre is not None:
             self._kicks_libre += self.libre.pousse(x, t0)
             del self._kicks_libre[:-256]
         for cle, det in self._coups.items():
             self._marques[cle] += det.push(x, t0)
             del self._marques[cle][:-512]
+
+    def sans_coups_fins(self) -> None:
+        self._coups = {}
+        if self.batterie is not None:
+            self.libre = self.batterie.kick
+        elif kick_libre is not None and self.libre is None:
+            self.libre = kick_libre.KickLibre(self.sr)
+        self.batterie = None
 
     def grave(self, debut: float, fin: float) -> float | None:
         dedans = [(t, e, p) for t, _f, _s, e, p in self.kick.flux_rows if debut <= t < fin]
@@ -107,11 +127,11 @@ class Oreille:
         return {'ecoute': ecoute, 'section_debut': getattr(s, '_section_debut', None), 'rang': self._n, 'mesure': self._n // 4 + 1, 'partie': p.nom, 'confiance': round(p.confiance, 2), 'raison': p.raison, 'depuis': p.depuis, 'place_phrase': s.place_dans_la_phrase(), 'drop_dans': s.drop_dans(), 'montee_signe': s.montee_signe(), 'revient': s.section_revient(), 'lecture': lecture, 'kick': bool(kick), 'kick_page': kick_page, 'kick_maison': kick_maison, 'kick_libre': kick_libre_, 'kick_source': self.kick_source, 'moment': moment, 'moment_z': self.buffer.moment_z if moment is not None else None, 'grave': round(grave, 1), 'medium': round(medium, 1), 'aigu': round(aigu, 1)}
 
     def _ecouter_fin(self, debut, fin, grave, medium, aigu, timbre, chroma, partie) -> dict:
-        a, b = (debut - RETARD_S, fin - RETARD_S)
+        a, b = (debut - RETARD_S - MARGE_S, fin - RETARD_S - MARGE_S)
 
         def dans(marques):
             return [round(t - debut, 4) for t in marques if a <= t < b]
-        e = {'rang': self._n, 'debut': debut, 'periode': fin - debut, 'kicks': dans(self._instants_kicks()), 'caisses': dans(self._marques['caisses']), 'hats': dans(self._marques['hats']), 'notes': dans(self._marques['notes']), 'grave': grave, 'medium': medium, 'aigu': aigu, 'timbre': timbre, 'chroma': chroma, 'trames': self.bandes.trames(debut, fin), 'chroma_haut': self.bandes.chroma(debut, fin, haut=True)}
+        e = {'rang': self._n, 'debut': debut, 'periode': fin - debut, 'kicks': dans(self._instants_kicks()), 'caisses': dans(self._marques['caisses']), 'hats': dans(self._marques['hats']), 'notes': dans(self._marques['notes']), 'grave': grave, 'medium': medium, 'aigu': aigu, 'timbre': timbre, 'chroma': chroma, 'trames': self.bandes.trames(debut, fin), 'chroma_haut': self.bandes.chroma(debut, fin, haut=True), 'frappes_sans_kick': 'caisses' not in self._coups}
         out = {}
         if self.densite is not None:
             self.densite.temps(self._n, len(e['kicks']), len(e['hats']), len(e['caisses']), len(e['notes']))

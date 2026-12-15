@@ -115,6 +115,7 @@ function construireEntree() {
       el(
         'div',
         { id: 'entree-actions' },
+        el('div', { id: 'entree-onglet', hidden: true }),
         el('div', { id: 'entree-vedette', hidden: true }),
         el('button', { id: 'entree-principal', class: 'primaire', type: 'button' }),
         el('div', { id: 'entree-lien', hidden: true }),
@@ -140,7 +141,23 @@ function definirEntree({
   lien = null,
   vedette = null,
   micro = null,
+  onglet = null,
 } = {}) {
+  const zo = $('entree-onglet');
+  zo.hidden = !onglet;
+  zo.replaceChildren(
+    ...(onglet
+      ? [
+          el(
+            'button',
+            { class: 'onglet', id: 'entree-onglet-bouton', type: 'button', onclick: onglet.action },
+            el('span', { class: 'onglet-texte' }, onglet.texte),
+            el('span', { class: 'onglet-note' }, onglet.note || ''),
+          ),
+          el('p', { class: 'ou', 'aria-hidden': 'true' }, 'or'),
+        ]
+      : []),
+  );
   const zv = $('entree-vedette');
   zv.hidden = !vedette;
   zv.replaceChildren(
