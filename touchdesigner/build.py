@@ -12,8 +12,8 @@ TOX = os.environ.get('AFTERTV_TOX') or os.path.join(TD_FOLDER, 'tox')
 if TD_FOLDER not in sys.path:
     sys.path.insert(0, TD_FOLDER)
 BRICKS = {'kick': 'kick', 'grille': 'grid', 'sections': 'sections', 'oreille': 'ear', 'montage': 'montage'}
-PARAMS = {'kick': [], 'grille': [('Bpm', 'float', 128.0, None), ('Phrase', 'int', 16, None)], 'sections': [('Source', 'menu', 'sound', ['sound', 'channels']), ('Linearbass', 'toggle', False, None)], 'oreille': [('Fine', 'toggle', True, None), ('Kick', 'menu', 'sound', ['sound', 'channel'])], 'montage': [('Loops', 'file', '', None), ('Loopsfolder', 'folder', '', None), ('Mood', 'menu', 'all', ['all', 'house', 'techno']), ('Ear', 'str', '', None)]}
-LABELS = {'Bpm': 'Starting BPM', 'Phrase': 'Bars per phrase', 'Source': 'Bass and kick from', 'Linearbass': 'Linear bass (audioAnalysis)', 'Fine': 'Fine listening', 'Kick': 'Kick', 'Loops': 'tags.json or manifest.json', 'Loopsfolder': 'Loops folder', 'Mood': 'Mood', 'Ear': 'Ear component (path)'}
+PARAMS = {'kick': [('Hits', 'menu', 'predicted', ['predicted', 'heard']), ('Advance', 'float', 0.0, None)], 'grille': [('Bpm', 'float', 128.0, None), ('Phrase', 'int', 16, None)], 'sections': [('Source', 'menu', 'sound', ['sound', 'channels']), ('Linearbass', 'toggle', False, None)], 'oreille': [('Fine', 'toggle', True, None), ('Kick', 'menu', 'sound', ['sound', 'channel'])], 'montage': [('Loops', 'file', '', None), ('Loopsfolder', 'folder', '', None), ('Mood', 'menu', 'all', ['all', 'house', 'techno']), ('Ear', 'str', '', None)]}
+LABELS = {'Bpm': 'Starting BPM', 'Phrase': 'Bars per phrase', 'Source': 'Bass and kick from', 'Linearbass': 'Linear bass (audioAnalysis)', 'Fine': 'Fine listening', 'Kick': 'Kick', 'Loops': 'tags.json or manifest.json', 'Loopsfolder': 'Loops folder', 'Mood': 'Mood', 'Ear': 'Ear component (path)', 'Hits': 'Hits (predicted needs a grid)', 'Advance': 'Predicted hits advance (ms)'}
 EVERY_FRAME = "# Cooks the brick every frame, so no sound is lost when nothing watches the output.\ndef onFrameStart(frame):\n\top('brick').cook(force=True)\n\treturn\n"
 RESET = "# The Reset button: the brick starts over.\ndef onPulse(par):\n\tif par.name == 'Reset':\n\t\top('brick').storage['refaire'] = True\n\treturn\n"
 
@@ -175,6 +175,7 @@ def demo(parent_op, own_comp=True):
     for b in (k, g, o, sec):
         sound.outputConnectors[0].connect(b.inputConnectors[0])
     g.outputConnectors[0].connect(o.inputConnectors[1])
+    g.outputConnectors[0].connect(k.inputConnectors[1])
     g.outputConnectors[0].connect(sec.inputConnectors[1])
     o.outputConnectors[0].connect(m.inputConnectors[1])
     m.par.Ear = '../aftertv_ear'
@@ -209,7 +210,7 @@ def _composite(d, a, b, k):
     a.outputConnectors[0].connect(c.inputConnectors[1])
     _step(f'layer {k} blend', lambda: setattr(c.par.operand, 'expr', f"'add' if op('aftertv_montage/out1')['c{k}_add'].eval() > 0.5 else 'over'"))
     return c
-README = "After TV for TouchDesigner: example project (aftertv_example.toe)\n\nIt plays as soon as it opens: a track that ships with TouchDesigner goes through\naftertv_grid (beat grid) -> aftertv_ear (break/drop, part of the track) -> aftertv_montage\n(3 layers of loops). aftertv_kick and aftertv_sections run beside them.\nThe picture is the Null TOP 'image' (F1: perform window).\n\nParameters of /project1 (After TV page):\n  Source : file (Audio File In 'sound_file') or card (Audio Device In 'sound_card')\n  Listen : hear the sound (off by default)\n\nThe loops: the repository's 8 example loops. For more, open 'aftertv_library'\n(Library page): number of loops, mood, words to look for in the tags, then Download.\nThe loops come from the online library (odcstudio.fr/after-tv/library.html) into\n./aftertv_loops, and the montage switches to them by itself.\nEmpty 'Manifest' to go back to the example loops.\n"
+README = "After TV for TouchDesigner: example project (aftertv_example.toe)\n\nIt plays as soon as it opens: a track that ships with TouchDesigner goes through\naftertv_grid (beat grid) -> aftertv_ear (break/drop, part of the track) -> aftertv_montage\n(3 layers of loops). aftertv_kick and aftertv_sections run beside them; aftertv_kick takes the\ngrid's beats too, to send predicted hits.\nThe picture is the Null TOP 'image' (F1: perform window).\n\nParameters of /project1 (After TV page):\n  Source : file (Audio File In 'sound_file') or card (Audio Device In 'sound_card')\n  Listen : hear the sound (off by default)\n\nThe loops: the repository's 8 example loops. For more, open 'aftertv_library'\n(Library page): number of loops, mood, words to look for in the tags, then Download.\nThe loops come from the online library (odcstudio.fr/after-tv/library.html) into\n./aftertv_loops, and the montage switches to them by itself.\nEmpty 'Manifest' to go back to the example loops.\n"
 
 def example(path=None):
     p = op('/project1')

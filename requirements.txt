@@ -1,2 +1,5 @@
 numpy>=1.26
 pytest>=8
+python-osc>=1.8
+sounddevice>=0.4
+# --midi (optional): pip install -r requirements-midi.txt

@@ -21,7 +21,7 @@ No native operator does any of the following, so these are the bricks:
 
 | Brick | What it adds | Built on |
 |---|---|---|
-| `aftertv_kick` | Kick (30 to 120 Hz), snare, hi-hat and note-attack pulses, plus the bass level in dB. These are the detectors the rest of the listening was tuned on. | `kick.py` |
+| `aftertv_kick` | Kick (30 to 120 Hz), snare and hi-hat pulses, the bass level in dB, and the melody: a pulse for each note and its MIDI pitch (also sent over OSC and MIDI, see below). The kick is the detector the rest of the listening was tuned on. | `kick.py`, `kick_libre.py`, `motifs.py` |
 | `aftertv_grid` | A beat grid locked to the kick. Tempo comes from your Beat CHOP, Ableton Link or taps; the brick snaps the phase to the music and re-locks when the grid drifts off-beat. | `clock.py` |
 | `aftertv_sections` | **Break or drop**, beat by beat, and a prediction of when the section should change. It runs from the sound, or from channels you already have (for example the `audioAnalysis` kick and low level). | `sections.py` |
 | `aftertv_ear` | The whole After TV ear: break and drop, the part of the track (intro, verse, build, chorus, break, outro), the position in the phrase, the drop countdown, a section coming back, and optionally fine listening (density, rhythm pattern, groove, texture, mix build-up, chorus). | `oreille_web.py`, `structure.py` |
@@ -87,11 +87,16 @@ Pulses are 1 for one frame. Values hold until they change. Text values that are 
 
 ### aftertv_kick
 
-- **In:** sound.
+- **In:** sound, and on the control input the beats of a grid: the output of `aftertv_grid` (`beat`, `downbeat`, `ramp`, `bpm`) or a Beat CHOP (`pulse`, `bar`). A `break` channel at 1 (from `aftertv_sections` or `aftertv_ear`) stops the prediction.
 - **Out:**
-  - `kick`, `snare`, `hihat`, `note` (pulses);
+  - `kick`, `snare`, `hihat`, `note` (pulses; `note` fires once per melody note, when its pitch is sure; the OSC program sends the attack and the pitch separately, see the OSC section);
+  - `kick_predicted`, `snare_predicted`, `hihat_predicted`, `note_predicted` (1 while that instrument's pulse is predicted, 0 while it is heard);
+  - `note_pitch` (MIDI pitch of the melody note that sounds, 0 without one);
   - `bass_db` (bass level, dB);
   - `since_kick` (seconds since the last kick).
+- **Text:** `source` (`predicted`, or `heard` when prediction is off).
+
+**Predicted and heard hits.** A detector can only decide a hit once it has heard part of it: the kick pulse leaves about 70 ms after the kick's attack, the snare about 16 ms after, the hi-hat about 20 ms after. With a grid on the control input, the brick learns each instrument's pattern over the last bars (1, 2, 4 or 8 bars). After two repetitions the pattern is armed, and the pulse leaves at the time the hit is due, at most one frame (plus 3 ms) early. The melody works the same way, sixteenth by sixteenth, when it repeats a riff. A predicted hit that does not come disarms that instrument. So do a break, a fill at the end of a phrase, a grid that does not hold, or two bars without beats. Until it re-arms, the pulse goes back to the heard hit. Without a grid on the control input nothing is predicted, and the brick works as before. Two parameters: `Hits` (`predicted`, the default, or `heard` only) and `Advance` (ms), to fire predicted hits earlier for a light or a video with its own latency (the OSC program has `--advance-ms`). Built by `build.py`, the example project connects `aftertv_grid` to the kick's second input. The shipped `aftertv_example.toe` predates this: rebuild it with `example()` in the Textport, or connect the grid's output to the kick's second input by hand. Without a phrase length (the first minute of a track), the first beat of a break or of a new pattern can still get a predicted hit before the brick hears the change.
 
 ### aftertv_grid
 
@@ -180,9 +185,24 @@ python touchdesigner/osc/aftertv_osc.py --file track.wav --loops examples/tags.j
 
 In TouchDesigner:
 
-1. Add an OSC In CHOP on port 10000 for the numbers. It receives `/aftertv/grid/*`, `/aftertv/ear/*` and `/aftertv/montage/*`, plus the `/aftertv/kick`, `/aftertv/snare`, `/aftertv/hihat` and `/aftertv/note` pulses.
+1. Add an OSC In CHOP on port 10000 for the numbers. It receives `/aftertv/grid/*`, `/aftertv/ear/*` and `/aftertv/montage/*`, and the hits. The channel names below are what the OSC In CHOP shows, the address without its leading slash (`aftertv/kick`) with the default settings; you can rename them with its Channel Name Parse option.
+   - `/aftertv/kick`, `/aftertv/snare`, `/aftertv/hihat`, `/aftertv/note`: one pulse per hit (1, then 0 on the next block), even when several fall in the same block. Channels `aftertv/kick`, `aftertv/snare`, `aftertv/hihat`, `aftertv/note`.
+   - Every heard hit, kick included, is dated at its attack (the OSC program takes the kick from the same detector the prediction learns from, not from `aftertv_kick`'s kick.py detector); the heard kick pulse leaves about 40 ms after the attack, the snare about 16 ms, the hi-hat about 20 ms.
+   - One pulse per hit, never two. When an instrument is armed, the predicted pulse leaves first and the heard hit that matches it (attack within 100 ms of the instant the predicted hit is due, whatever `--advance-ms` is) is not sent again. A heard hit with no prediction within 100 ms is a hit of its own and is sent; a prediction that no heard hit confirms stays a lone predicted pulse.
+   - `/aftertv/<instrument>/info` (`kick`, `snare`, `hihat`, `note`): `predicted, instant`, sent with each pulse. `predicted` is 1 for a predicted hit and 0 for a heard one; `instant` is the time of the hit in seconds since the start of the stream. Channels `aftertv/kick/info`, ... If a CHOP gives a message with several values suffixed names (`aftertv/kick/info0`, `aftertv/kick/info1`, or `.../info1`, `.../info2`), those suffixes are what to select: this has not been checked in TouchDesigner yet.
+   - `/aftertv/note` leaves at the attack, before the pitch is known. `/aftertv/note/pitch` (MIDI pitch to 1/100 of a semitone, 0 when the note ends) is the confirmation, about 47 ms after the attack: an attack with no pitch within about 50 ms can be ignored (a drum hit, a note too short). `/aftertv/note/velocity` (1 to 127, from the note's level) goes with it, and `/aftertv/note/onset` is the time of the attack.
+   - The predicted hits alone, as before: `/aftertv/kick/predicted`, `/aftertv/snare/predicted`, `/aftertv/hihat/predicted`, `/aftertv/note/predicted` (with `/aftertv/note/predicted/pitch`), and `/aftertv/<instrument>/armed`, 1 while the prediction holds (see `aftertv_kick` above). A predicted pulse leaves at the time the hit is due, at most one block (12 ms) plus a few milliseconds early; `--advance-ms 30` sends it 30 ms earlier still.
 2. Add an OSC In DAT for the text, under `/aftertv/text/...`: the part, the rhythm pattern, and each layer's file.
 3. To send your tempo, add an OSC Out CHOP to port 10001 carrying `bpm`. You can also send `tap`, `one`, `force_drop` and `force_break`.
+
+### MIDI
+
+```
+pip install -r requirements-midi.txt   # mido and python-rtmidi, only for --midi
+python touchdesigner/osc/aftertv_osc.py --input "Loopback" --bpm 126 --midi "After TV"
+```
+
+`--midi PORT` also plays the hits and the melody on a MIDI output, for Resolume, Ableton or a synth. Drums go on channel 10: kick 36, snare 38, hi-hat 42, each note-off 30 ms after its note-on. The melody goes on channel 1, the pitch rounded to a note, with its note-off when the note ends (a note is always released before the next one starts). `--midi-source` picks the hits that play: `auto` (default) the predicted ones while the pattern is armed and the heard ones otherwise, never both for the same hit; `heard`; `predicted`. On macOS and Linux the port is created if it does not exist. On Windows, create a virtual port with [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html) first and pass its name.
 
 To hear the computer's own sound, pick a loopback input: Stereo Mix, BlackHole or VB-Cable. `--no-fine` drops fine listening.
 
@@ -192,7 +212,8 @@ Measured on a single core, for a 60 fps network:
 
 | Brick | Core usage | Per frame |
 |---|---|---|
-| aftertv_kick | 9 % | 1.5 ms |
+| aftertv_kick (heard, or no grid connected) | 6 % | 1.1 ms |
+| aftertv_kick (predicted, with a grid) | 13 % | 2.2 ms |
 | aftertv_grid | 6 % | 1.1 ms |
 | aftertv_sections (from sound) | 3 % | 0.6 ms |
 | aftertv_ear without fine listening | 18 % | 3.0 ms |

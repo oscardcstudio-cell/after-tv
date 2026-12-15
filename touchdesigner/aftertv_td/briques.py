@@ -1,8 +1,11 @@
 import math
 import numpy as np
 from . import RACINE
+from . import english
 import clock as clock_mod
 import kick as kick_mod
+import kick_libre
+import motifs as motifs_mod
 import oreille_web
 import sections as sections_mod
 import structure
@@ -80,26 +83,125 @@ class _Temps:
             fini = (self.debut, t, self.premier)
         self.debut, self.premier = (t, premier)
         return fini
+SOURCES = ('prevu', 'entendu')
+CANAL_PREVU = {'kick': 'kick', 'caisse': 'caisse', 'charleston': 'hihat', 'note': 'note'}
+TEMPS_GARDES = 32
+
+class Prevue:
+
+    def __init__(self, avance_ms: float=0.0):
+        self.motifs = motifs_mod.Motifs(avance_ms=float(avance_ms))
+        self.temps: list[float] = []
+        self.un: float | None = None
+        self._jusqua: float | None = None
+
+    @property
+    def avance_ms(self) -> float:
+        return self.motifs.prevision.avance_ms
+
+    def temps_tombe(self, instant: float, premier: bool=False) -> None:
+        if self.temps and instant <= self.temps[-1] + 0.001:
+            return
+        self.temps = (self.temps + [float(instant)])[-TEMPS_GARDES:]
+        if premier and self.un is None:
+            self.un = float(instant)
+
+    def entend(self, coups: dict, maintenant: float) -> None:
+        self.motifs.entend(coups, maintenant)
+
+    def armees(self) -> set:
+        e = self.motifs.prevision.etat()
+        return {c for c in CANAL_PREVU if e[c]['arme']}
+
+    def prevus(self, maintenant: float, jusqua: float, section: str | None=None) -> list:
+        return [(e, c, h) for e, c, h, _du in self.prevus_dus(maintenant, jusqua, section)]
+
+    def prevus_dus(self, maintenant: float, jusqua: float, section: str | None=None) -> list:
+        t0 = maintenant if self._jusqua is None else max(maintenant, self._jusqua)
+        if jusqua <= t0:
+            return []
+        self._jusqua = jusqua
+        reglages = {'un': self.un} if self.un is not None else {}
+        return self.motifs.prevus_dus(t0, jusqua, self.temps, section=section, **reglages)
 
 class Kick(Brique):
     nom = 'kick'
-    canaux = ('kick', 'caisse', 'hihat', 'note', 'grave_db', 'depuis_kick')
+    canaux = ('kick', 'caisse', 'hihat', 'note', 'note_hauteur', 'grave_db', 'depuis_kick', 'kick_prevu', 'caisse_prevu', 'hihat_prevu', 'note_prevu')
 
-    def __init__(self, sr: int=44100):
+    def __init__(self, sr: int=44100, source: str='prevu', avance_ms: float=0.0):
         super().__init__(sr)
-        self.dets = {'kick': kick_mod.KickDetector(self.sr), 'caisse': kick_mod.KickDetector(self.sr, **kick_mod.CAISSE), 'hihat': kick_mod.KickDetector(self.sr, **kick_mod.HIHAT), 'note': kick_mod.KickDetector(self.sr, **kick_mod.NOTES)}
+        if source not in SOURCES:
+            raise ValueError('source: ' + ' or '.join((english.value(s) for s in SOURCES)))
+        self.source = source
+        self.dets = {'kick': kick_mod.KickDetector(self.sr)}
+        self.melodie = motifs_mod.Melodie(self.sr)
+        self._hauteur = 0.0
+        self.libre = None
+        self.ecoute = kick_libre._Ecoute(self.sr)
+        self.caisse = kick_libre.CaisseLibre(self.sr, ecoute=self.ecoute)
+        self.charleston = kick_libre.CharlestonLibre(self.sr, ecoute=self.ecoute)
+        self.prevue = Prevue(avance_ms) if source == 'prevu' else None
         self._dernier_kick: float | None = None
+        self._t: float | None = None
+        self.textes = {'source': source}
+
+    def _temps(self, t: float, entrees) -> None:
+        n = entrees.compte(NOMS_TEMPS)
+        if not n:
+            return
+        rampe, bpm = (entrees.valeur(('rampe', 'ramp')), entrees.valeur(NOMS_BPM))
+        instant = t - float(rampe) * 60.0 / float(bpm) if rampe is not None and bpm else t
+        self.prevue.temps_tombe(instant, premier=bool(entrees.compte(NOMS_PREMIER)))
 
     def cuit(self, t, audio=None, entrees=AUCUNE):
         out = self.vide()
         x = _mono(audio)
+        entendu = {'kick': 0.0, 'caisse': 0.0, 'hihat': 0.0, 'note': 0.0}
+        armees = {CANAL_PREVU[c] for c in self.prevue.armees()} if self.prevue is not None else set()
+        coups: dict = {}
         if x is not None and len(x):
             t0 = t - len(x) / self.sr
+            db = self.ecoute.pousse(x, t0)
+            bat = {'caisse': self.caisse.juge(db), 'charleston': self.charleston.juge(db)}
             for cle, det in self.dets.items():
-                coups = det.push(x, t0)
-                out[cle] = 1.0 if coups else 0.0
-                if cle == 'kick' and coups:
-                    self._dernier_kick = coups[-1]
+                trouves = det.push(x, t0)
+                entendu[cle] = 1.0 if trouves else 0.0
+                if cle == 'kick' and trouves:
+                    self._dernier_kick = trouves[-1]
+            entendu['caisse'] = 1.0 if bat['caisse'] else 0.0
+            entendu['hihat'] = 1.0 if bat['charleston'] else 0.0
+            coups = {'caisse': bat['caisse'], 'charleston': bat['charleston'], 'note': []}
+            if self.libre is None and self.prevue is not None and entrees.compte(NOMS_TEMPS):
+                self.libre = kick_libre.KickLibre(self.sr)
+            if self.libre is not None:
+                coups['kick'] = self.libre.pousse(x, t0)
+            for i, quoi, h in self.melodie.pousse(x, t0):
+                if quoi == 'hauteur':
+                    entendu['note'] = 1.0
+                    coups['note'].append((i, h))
+                    if 'note' not in armees:
+                        self._hauteur = float(h)
+                elif quoi == 'off' and h is not None and (abs(h - self._hauteur) < 1e-06):
+                    self._hauteur = 0.0
+        if self.prevue is not None:
+            self._temps(t, entrees)
+            self.prevue.entend(coups, t)
+            dt = t - self._t if self._t is not None and t > self._t else len(x) / self.sr if x is not None and len(x) else 1 / 60
+            section = 'break' if entrees.valeur(('break',)) else None
+            prevus = self.prevue.prevus(t, t + dt, section=section)
+            for _e, c, h in prevus:
+                canal = CANAL_PREVU[c]
+                out[canal] = 1.0
+                if c == 'note' and h is not None:
+                    self._hauteur = float(h)
+        self._t = t
+        if self.prevue is not None:
+            armees = {CANAL_PREVU[c] for c in self.prevue.armees()}
+        for canal, v in entendu.items():
+            if canal not in armees and v:
+                out[canal] = v
+            out[f'{canal}_prevu'] = 1.0 if canal in armees else 0.0
+        out['note_hauteur'] = self._hauteur
         rows = self.dets['kick'].flux_rows
         out['grave_db'] = kick_mod.to_db(rows[-1][3]) if rows else kick_mod.DB_FLOOR
         out['depuis_kick'] = t - self._dernier_kick if self._dernier_kick is not None else -1.0
@@ -310,7 +412,7 @@ class Oreille(Brique):
         self.o = oreille_web.Oreille(self.sr, kick_source='page' if self.kick_canal else 'maison')
         self.fine = fine
         if not fine:
-            self.o._coups = {}
+            self.o.sans_coups_fins()
             self.o.ecoutes = {}
             self.o.densite = self.o.memoire = self.o.voix = None
         self.temps_ = _Temps()

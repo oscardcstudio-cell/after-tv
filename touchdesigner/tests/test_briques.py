@@ -139,3 +139,87 @@ def test_le_montage_choisit_les_loops_et_coupe(exemples):
         loops |= {int(out[f'c{k}_loop']) for k in briques.COUCHES if out[f'c{k}_loop'] >= 0}
     assert coupes >= 4 and len(loops) >= 2, (coupes, loops)
     assert len(mont.table) == 3 and mont.table[0][1].endswith('.mp4')
+
+def test_kick_garde_son_kick_et_prend_caisse_et_charleston_de_la_batterie():
+    import kick as kick_mod
+    import kick_libre
+    x, periode, temps = morceau(8, 0, 0)
+    brique = briques.Kick(SR)
+    ancien = kick_mod.KickDetector(SR)
+    bat = kick_libre.Batterie(SR)
+    for t, bloc in images(x):
+        out = brique.cuit(t, bloc)
+        t0 = t - len(bloc) / SR
+        assert out['kick'] == (1.0 if ancien.push(bloc, t0) else 0.0)
+        r = bat.pousse(np.asarray(bloc, dtype=np.float32), t0)
+        assert out['caisse'] == (1.0 if r['caisse'] else 0.0)
+        assert out['hihat'] == (1.0 if r['charleston'] else 0.0)
+    assert not hasattr(brique, 'batterie') and brique.caisse.ecoute is brique.charleston.ecoute
+
+def test_kick_sort_la_melodie_note_et_hauteur():
+    notes = [(0.5, 69), (1.0, 72), (1.5, 76)]
+    x = np.zeros(int(2.5 * SR), dtype=np.float32)
+    for debut, h in notes:
+        i, n = (int(debut * SR), int(0.4 * SR))
+        f = 440.0 * 2 ** ((h - 69) / 12)
+        t = np.arange(n) / SR
+        x[i:i + n] += 0.3 * sum((np.sin(2 * np.pi * f * k * t) / k for k in range(1, 6)))
+    k = briques.Kick(SR)
+    departs, hauteurs = ([], [])
+    for t, bloc in images(x):
+        out = k.cuit(t, bloc)
+        if out['note']:
+            departs.append((t, out['note_hauteur']))
+        hauteurs.append((t, out['note_hauteur']))
+    assert len(departs) == 3, departs
+    for (t, h), (debut, vraie) in zip(departs, notes):
+        assert abs(h - vraie) <= 0.5 and debut < t <= debut + 0.1, (t, h, debut, vraie)
+    assert all((h == 0.0 for t, h in hauteurs if t < 0.45 or t > 2.1))
+
+def _joue_kick(k, x, periode, temps, break_de=None):
+    pas, vus = (1 / 60, [])
+    for t, bloc in images(x):
+        dans = [i for i, a in enumerate(temps) if t - pas < a <= t]
+        avant = [a for a in temps if a <= t]
+        val = {'rampe': (t - avant[-1]) / periode if avant else 0.0, 'bpm': BPM, 'break': 1.0 if break_de is not None and t >= break_de else 0.0}
+        ev = {'temps': len(dans), 'premier': int(any((i % 4 == 0 for i in dans)))}
+        out = k.cuit(t, bloc, Entrees(val, ev))
+        assert set(out) == set(k.canaux)
+        if out['kick']:
+            vus.append((t, out))
+    return vus
+
+def test_kick_prevoit_le_kick_avec_la_grille_et_l_entend_sans():
+    x, periode, temps = morceau(16, 0, 0)
+    vrais = np.array(temps)
+    prevus = _joue_kick(briques.Kick(SR), x, periode, temps)
+    arme = [(t, o) for t, o in prevus if o['kick_prevu'] and t < temps[-1] + 0.01]
+    assert len(arme) >= 40, len(arme)
+    for t, _o in arme:
+        a = vrais[np.argmin(np.abs(vrais - t))]
+        assert -0.003 <= a - t <= 1 / 60 + 0.006, (t, a)
+    entendus = _joue_kick(briques.Kick(SR, source='entendu'), x, periode, temps)
+    assert entendus and (not any((o['kick_prevu'] for _t, o in entendus)))
+    assert all((vrais[np.argmin(np.abs(vrais - t))] < t for t, _o in entendus))
+    k = briques.Kick(SR)
+    sans = [k.cuit(t, b)['kick_prevu'] for t, b in images(x)]
+    assert not any(sans)
+
+def test_kick_le_break_desarme_la_prevision():
+    x, periode, temps = morceau(8, 4, 0)
+    debut_break = 8 * 4 * periode
+    vus = _joue_kick(briques.Kick(SR), x, periode, temps, break_de=debut_break - 0.1)
+    assert any((o['kick_prevu'] for t, o in vus if t < debut_break - 0.1))
+    assert not any((o['kick_prevu'] for t, o in vus if t >= debut_break - 0.1))
+    assert not [t for t, _o in vus if t >= debut_break - 0.05]
+
+def test_kick_source_et_avance():
+    assert briques.Kick(SR).textes['source'] == 'prevu'
+    with pytest.raises(ValueError) as e:
+        briques.Kick(SR, source='autre')
+    assert str(e.value) == 'source: predicted or heard'
+    x, periode, temps = morceau(12, 0, 0)
+    vrais = np.array(temps)
+    vus = _joue_kick(briques.Kick(SR, avance_ms=40), x, periode, temps)
+    ecarts = [vrais[np.argmin(np.abs(vrais - t))] - t for t, o in vus if o['kick_prevu']]
+    assert ecarts and 0.035 <= float(np.median(ecarts)) <= 0.04 + 1 / 60 + 0.006, ecarts

@@ -1,7 +1,9 @@
+import collections
 import json
 import random
 import statistics
 from dataclasses import dataclass
+import grid
 import live
 import miroir_web
 import outils_auto
@@ -17,14 +19,21 @@ SEJOUR_SATELLITES_S = 4.0
 SEJOUR_SATELLITES_MAX_S = 8.0
 SEJOUR_SATELLITES_MESURES = 2
 SEJOUR_SATELLITES_MAX_MESURES = 4
-SEJOUR_MAX_MESURES = 32
 SEJOUR_AFTERTV_MESURES = 2
+DOMINANTE_LECTURES = 3
+PHRASE_MESURES = 8
+PARTIE_RETARD_MESURES = 4
 FAMILLE_AMBIANT = 'ambiant, expérimental'
 AMBIANT_SEJOUR_MESURES = 8
 AMBIANT_ALTERNANCE_MESURES = 4
 AMBIANT_FONDU_MESURES = 1
 RETOURS_AVANT_RENOUVELLEMENT = 3
 FAUX_BREAK_MESURES = 2
+BREAK_ECHANGE_MESURES = 16
+CALME_DB = 18
+CALME_MESURES = 1
+CALME_REFERENCE_TEMPS = 16
+CALME_MEMOIRE_TEMPS = 512
 DEUX_ECRANS_APRES_BARS = 16
 BREAK_GARDE_BARS = 8
 BREAK_ALT_BARS = 8
@@ -207,10 +216,27 @@ class Pilote:
         self._humain_pose = 0
         self._mode_mesure: int | None = None
         self._mode_differe: str | None = None
-        self._drop_du_morceau: tuple = (None, None)
-        self._retours_au_drop = 0
         self._morceau_des_reprises = None
         self.sejour_satellites: dict = {}
+        self.sequence = 0
+        self._sequence_debut: int | None = None
+        self._dom = None
+        self._dom_index: int | None = None
+        self._mode_debut: int | None = None
+        self._avant_bascule: dict | None = None
+        self._partie_vue: str | None = None
+        self._famille: str | None = None
+        self._ouverte_index: int | None = None
+        self._ouverte_par_bascule = False
+        self._changer_au_retour = False
+        self._loop_du_break: int | None = None
+        self._part_du_break = 0
+        self._masque_on = False
+        self._niveaux_drop: collections.deque = collections.deque(maxlen=CALME_MEMOIRE_TEMPS)
+        self._calme_temps = 0
+        self._calme = False
+        self._niveau_index: int | None = None
+        self._change_vu = None
         self.journal: list = []
         self._raison = None
         self.apply_live()
@@ -246,35 +272,72 @@ class Pilote:
         self.live.mesure_courante = beat.bar
         if lecture in ('break', 'drop'):
             self._basculer(lecture)
-        if self.autopilot:
+        self._suivre_la_partie(partie)
+        self._calme_sans_niveau(beat)
+        calme = self.autopilot and self.calme
+        if self.autopilot and (not calme):
+            self._tenir_dominante(beat)
             self._limiter_sejour(self._maintenant)
             self._break_alternance()
         if self._live_active:
-            self._phase_superposition(beat)
+            if not calme:
+                self._phase_superposition(beat)
             if self.autopilot:
                 self._phase_chapitre(beat)
-                self._garantir_humain(beat)
-        if self.autopilot:
+                if not calme:
+                    self._garantir_humain(beat)
+        if not calme:
+            self._rythme_du_masque(beat)
+        if self.autopilot and (not calme):
             self._ouvrir_deux_ecrans(beat)
             self._outils_auto(beat)
-        if self.autopilot and self._live_active and self.live.in_break and (self.live.solo_kind != 'one_shot') and (beat.index - self._break_index >= self._break_limit_beats()):
+        un_break = self.live.solo_kind == 'break'
+        if self.autopilot and self._live_active and self.live.in_break and (not calme) and (self.live.solo_kind != 'one_shot') and (beat.index - self._break_index >= self._break_limit_beats()) and (not un_break or beat.beat == 1):
             self._break_index = beat.index
+            sort = self.live.columns[0] if self.live.columns else None
             self.live.next_break_nearby()
+            if un_break and self.live.columns and (self.live.columns[0] != sort):
+                self._noter('echange', sort=sort, colonnes=list(self.live.columns), mesure=self._bar_count(), pourquoi=f'{BREAK_ECHANGE_MESURES} mesures de break : la loop laisse sa place à une autre')
             self.apply_live()
         coups = {'hihat': 2, 'snare': 1 if beat.beat in (2, 4) else 0, 'notes': 0}.get(self.live.trigger, 1)
         if self.live.trigger == 'kick' and (not kick) and (beat.beat != 1):
             coups = 0
         if self.ambiant():
             coups = 1 if beat.beat == 1 and (beat.bar - 1) % AMBIANT_ALTERNANCE_MESURES == 0 else 0
+        montree = self._montree()
+        a_l_ecran = un_break and bool(self.live.columns) and (montree == self.live.columns[0])
+        if un_break and self.autopilot:
+            coups = 0 if a_l_ecran else 1
+        if calme and montree is not None and (montree in self.live.columns):
+            coups = 0
         for _ in range(coups):
             step = self.sequencer.on_pulse(self.live.trigger)
             if step is not None:
                 self._fire(step)
+        if a_l_ecran and kick and self.autopilot and (not calme):
+            self._sauter_dans_le_break()
         return self.etat()
+
+    def _montree(self):
+        return None if isinstance(self._shown, tuple) else self._playing.get(self._shown)
+
+    def _sauter_dans_le_break(self) -> None:
+        lv = self.live
+        col, couche = (lv.columns[0], self._shown)
+        reperes = lv.cues_by_column.get(col) or []
+        if len(reperes) > 1:
+            lv.roll_break_cue()
+            self.bridge.jump_cue(col, lv._break_cue + 1, layer=couche)
+            return
+        parts = grid._parts_egales()
+        self._part_du_break = (self._part_du_break + random.randrange(1, len(parts))) % len(parts)
+        self.bridge.seek(col, parts[self._part_du_break], layer=couche)
 
     def etat(self) -> dict:
         e = self.bridge.etat()
         e['fondu_s'] = round(self._mesures_s(AMBIANT_FONDU_MESURES), 2) if self.ambiant() else 0
+        dom = self.live.colonne_dominante()
+        e['sequence'] = {'n': self.sequence, 'dominante': self._ids.get(dom) if dom is not None else None, 'nom': self.live.noms_by_column.get(dom) if dom is not None else None}
         return e
 
     def temps_js(self, t, kick, lecture=None, partie=None, bpm=None, rang=None) -> str:
@@ -288,6 +351,11 @@ class Pilote:
         niveaux = [v for v in (r.get('medium'), r.get('aigu')) if v is not None]
         if niveaux and max(niveaux) > SON_DB:
             self._son_t = self._maintenant
+        change = self._ecoute.get('change')
+        if change is not None and change != self._change_vu:
+            self._change_vu = change
+            self._niveaux_drop.clear()
+        self._ecouter_le_calme(max(niveaux) if niveaux else None)
         self._couper_sur_la_note(self._ecoute.get('note_sure'))
         if rang is None or int(rang) % TEMPS_PAR_MESURE != TEMPS_PAR_MESURE - 1:
             return []
@@ -301,9 +369,12 @@ class Pilote:
         ecoute = dict(r.get('ecoute') or {})
         if ecoute.get('riff_revient') is not None:
             ecoute['riff_revient'] += 1
+        derniere_avant = self._reactions._derniere
         ordres = self._reactions.mesure(int(rang) // TEMPS_PAR_MESURE + 1, ecoute, r.get('revient'), r.get('section_debut'), self.live.snapshot(), drop_dans=r.get('drop_dans'), titre=r.get('titre'))
         self._tags_son = ecoute.get('tags_proposes') if self.autopilot else None
         self.live.preference_son = (lambda c: matiere.accord_visuel(self._tags_son, matiere.visuel_de(self.live.tags_by_column.get(c)))) if self._tags_son else None
+        if ordres and all((a in ('preparer', 'changer') for a, _, _ in ordres)):
+            self._reactions._derniere = derniere_avant
         if not ordres or not self.autopilot or (not self._live_active):
             return []
         joues = []
@@ -311,36 +382,84 @@ class Pilote:
             if action == 'preparer':
                 self.live.preparer(photo)
             elif action == 'reprendre':
-                if not self.live.restore(photo):
+                if self.calme or not self._reprendre(photo):
                     continue
                 self.apply_live()
             elif action == 'changer':
-                col = self.live.colonne_dominante()
-                if col is None and self.live.columns:
-                    col = self.live.columns[0]
-                if col is None or not self.live.replace_column(col):
-                    continue
-                self.apply_live()
+                self._noter('ecoute', action=action, pourquoi=pourquoi)
+                self._reporter('changer')
+                continue
             self._noter('ecoute', action=action, pourquoi=pourquoi)
             joues.append({'action': action, 'pourquoi': pourquoi})
         return joues
+
+    def _reprendre(self, photo) -> bool:
+        lv = self.live
+        dom = lv.dominante_tenue if lv.solo_kind is None and lv.dominante_tenue in lv.columns else None
+        ici = None if self._last is None else self._last.index
+        vient_de_s_ouvrir = ici is not None and self._ouverte_index is not None and (ici - self._ouverte_index <= TEMPS_PAR_MESURE)
+        if not lv.restore(photo):
+            return False
+        if lv.solo_kind is not None:
+            return True
+        if dom is None or vient_de_s_ouvrir:
+            lv.dominante_tenue = None
+            lv.dominante_tenue = lv.colonne_dominante()
+            if lv.dominante_tenue != self._dom:
+                self._dom, self._dom_index = (lv.dominante_tenue, ici)
+            return True
+        if dom not in lv.columns:
+            lv.dominante_tenue = None
+            lv.columns[lv.columns.index(lv.colonne_dominante())] = dom
+        lv.dominante_tenue = dom
+        return True
 
     def _couper_sur_la_note(self, note) -> None:
         if note is None:
             return
         avant, self._note_coupee = (getattr(self, '_note_coupee', None), note)
-        if self.live.trigger != 'notes' or note == avant or (not self._live_active) or self.live.in_break:
+        if self.live.trigger != 'notes' or note == avant or (not self._live_active) or self.live.in_break or self.calme:
             return
         step = self.sequencer.on_pulse('notes')
         if step is not None:
             self._fire(step)
+
+    @property
+    def calme(self) -> bool:
+        return self._calme
+
+    def _ecouter_le_calme(self, niveau) -> None:
+        if niveau is None:
+            return
+        self._niveau_index = None if self._last is None else self._last.index
+        ref = statistics.median(self._niveaux_drop) if len(self._niveaux_drop) >= CALME_REFERENCE_TEMPS else None
+        bas = ref is not None and niveau <= ref - CALME_DB
+        if not bas and niveau > SON_DB and (self.live.solo_kind in (None, 'hyper')):
+            self._niveaux_drop.append(float(niveau))
+        self._calme_temps = self._calme_temps + 1 if bas else 0
+        calme = self._calme_temps >= CALME_MESURES * TEMPS_PAR_MESURE
+        if calme == self._calme:
+            return
+        self._calme = calme
+        if calme:
+            self._noter('calme', valeur=True, mesure=self._bar_count(), pourquoi=f"le son passe {CALME_DB} dB sous les drops du morceau : l'image tient")
+        else:
+            self._noter('calme', valeur=False, mesure=self._bar_count(), pourquoi='le son revient : le montage reprend')
+
+    def _calme_sans_niveau(self, beat) -> None:
+        if not self._calme:
+            return
+        if self._niveau_index is not None and beat.index - self._niveau_index < CALME_MESURES * TEMPS_PAR_MESURE:
+            return
+        self._calme, self._calme_temps = (False, 0)
+        self._noter('calme', valeur=False, mesure=self._bar_count(), pourquoi='plus de niveau entendu depuis une mesure : le montage reprend')
 
     def reagir_js(self, r) -> str:
         return json.dumps(self.reagir(json.loads(r) if isinstance(r, str) else r.to_py()), ensure_ascii=False)
 
     def infos(self) -> dict:
         lv = self.live
-        return {'bpm': self.bpm, 'mood': self.mood, 'autopilot': self.autopilot, 'in_break': lv.in_break, 'mode': lv.solo_kind or 'drop', 'ecrans': len(lv.columns), 'familles': list(self.familles), 'style_repli': list(self.replis['style']), 'tags': list(self.tags_voulus), 'replis': {k: list(v) for k, v in self.replis.items()}, 'coupes_rapides': self.coupes_rapides, 'partie': self.partie, 'silence': self.silence(), 'moment': getattr(self, '_moment', None), 'outils': {'superposition': lv.superposition, 'rafale': lv.rafale, 'declencheur': lv.trigger, 'respiration': lv.hold_max, 'trails': self.trails, 'paris_trails': dict(self.outils.paris), 'reperes': lv.cues_on, 'fusion_add': self.mode_add, 'dosage': round(self.opacite, 2), 'plans_longs': lv.dominante, 'dominante': lv.columns[0] if lv.dominante and lv.columns and (lv.solo_kind is None) else None, 'sejour_satellites': dict(self.sejour_satellites), 'journal': list(self.journal[-8:])}, 'lien': {'regle': lv.lien(), 'derniere': dict(lv.dernier_lien)}, 'raison': self._raison, 'colonnes': {str(c): lv.etiquettes(c) for c in lv.columns}}
+        return {'bpm': self.bpm, 'mood': self.mood, 'autopilot': self.autopilot, 'in_break': lv.in_break, 'mode': lv.solo_kind or 'drop', 'ecrans': len(lv.columns), 'familles': list(self.familles), 'style_repli': list(self.replis['style']), 'tags': list(self.tags_voulus), 'replis': {k: list(v) for k, v in self.replis.items()}, 'coupes_rapides': self.coupes_rapides, 'partie': self.partie, 'silence': self.silence(), 'calme': self.calme, 'moment': getattr(self, '_moment', None), 'outils': {'superposition': lv.superposition, 'rafale': lv.rafale, 'declencheur': lv.trigger, 'respiration': lv.hold_max, 'trails': self.trails, 'paris_trails': dict(self.outils.paris), 'reperes': lv.cues_on, 'fusion_add': self.mode_add, 'dosage': round(self.opacite, 2), 'plans_longs': lv.dominante, 'dominante': lv.colonne_dominante() if lv.dominante and lv.columns and (lv.solo_kind is None) else None, 'sejour_satellites': dict(self.sejour_satellites), 'journal': list(self.journal[-8:])}, 'lien': {'regle': lv.lien(), 'derniere': dict(lv.dernier_lien)}, 'raison': self._raison, 'colonnes': {str(c): lv.etiquettes(c) for c in lv.columns}}
 
     def set_mood(self, mood: str) -> None:
         if mood != 'tout' and mood not in live.MOODS:
@@ -421,7 +540,10 @@ class Pilote:
         if familles and (not accent):
             self.replis['style'].append('montage')
         self.live.accent = set(accent)
+        tenue = self.live.dominante_tenue
         self.live.set_pools(*pools)
+        if self.sequence and tenue is not None and (self.live.solo_kind is None) and (tenue not in self.live.columns):
+            self.nouvelle_sequence(pourquoi='le vivier change : nouvelle séquence, nouvelle dominante')
         self.apply_live()
 
     def _noter(self, quoi: str, **champs) -> None:
@@ -437,7 +559,7 @@ class Pilote:
 
     def _slot_masque(self):
         n = len(self.live.columns)
-        if not self.live.mask_pool or self.live.in_break or self.live.solo_slot is not None:
+        if not self._masque_on or not self.live.mask_pool or self.live.in_break or (self.live.solo_slot is not None):
             return None
         if n >= 3:
             return 2
@@ -462,11 +584,6 @@ class Pilote:
         if titre0 and titre and (titre0 != titre):
             return True
         return bool(tempo0 and tempo and (abs(tempo - tempo0) > 0.03 * tempo0))
-
-    def _drop_a_renouveler(self) -> bool:
-        if self._retours_au_drop >= RETOURS_AVANT_RENOUVELLEMENT:
-            return True
-        return self._autre_morceau(self._drop_du_morceau, self._cle_du_morceau())
 
     def _basculer(self, verdict: str) -> None:
         if not self.autopilot or verdict not in ('break', 'drop') or verdict == self.section_kind:
@@ -500,37 +617,37 @@ class Pilote:
         if kind in OPPOSITE:
             self.section_kind = kind
         lv = self.live
+        avant = lv.solo_kind or 'drop'
         if kind == 'suspension' and lv.in_suspension:
             if lv.lever_suspension():
                 self._playing.clear()
+                self._suivre_la_sequence(avant)
                 self.apply_live()
             return
         ici = 0 if self._last is None else self._last.index
         revient_au_drop = kind == 'drop' and lv.solo_kind is not None
-        faux_break = ici - self._section_depuis < FAUX_BREAK_MESURES * TEMPS_PAR_MESURE
+        faux_break = self._mode_debut is not None and ici - self._mode_debut < FAUX_BREAK_MESURES * TEMPS_PAR_MESURE
         if self.autopilot:
             cle = self._cle_du_morceau()
             if self._morceau_des_reprises is not None and self._autre_morceau(self._morceau_des_reprises, cle):
                 lv.nouveau_morceau()
+                self._niveaux_drop.clear()
             self._morceau_des_reprises = cle
-        if kind == 'drop' and lv.solo_kind is None:
-            self._drop_du_morceau = self._cle_du_morceau()
-            self._retours_au_drop = 0
-        if revient_au_drop and self.autopilot and self.outils.actifs.get('plans') and (lv.solo_kind in ('break', 'suspension', 'hyper')):
-            if lv.solo_kind == 'suspension':
-                pass
-            elif not faux_break and self._drop_a_renouveler():
-                lv._memoire.pop('drop', None)
-                revient_au_drop = False
-                self._drop_du_morceau = self._cle_du_morceau()
-                self._retours_au_drop = 0
-                self._noter('drop_renouvele')
-            else:
-                self._retours_au_drop += 1
+        if revient_au_drop and self.autopilot and (lv.solo_kind == 'break') and (not faux_break):
+            lv._memoire.pop('drop', None)
+            revient_au_drop = False
+            self._noter('drop_renouvele')
         garde_break = lv.columns[0] if kind == 'drop' and lv.solo_kind == 'break' and lv.columns and (ici - self._section_depuis >= BREAK_GARDE_BARS * TEMPS_PAR_MESURE) else None
         if lv.in_break and lv.columns:
             self._solo_joue[lv.columns[0]] = ici - self._break_index
+        if lv.solo_kind == 'break' and lv.columns:
+            self._loop_du_break = lv.columns[0]
+        meme_break = kind == 'break' and lv.solo_kind is None and faux_break and ((self._avant_bascule or {}).get('famille') == 'break')
         lv.shuffle(kind)
+        garde = self._loop_du_break
+        if meme_break and garde is not None and (lv.solo_kind == 'break') and (lv.columns != [garde]) and (garde in lv.break_pool):
+            lv.columns = [garde]
+            lv.break_theme = lv.themes.get(garde)
         if kind == 'drop':
             premier = self._chapitre_depuis is None
             self._chapitre_depuis = ici - (live.CHAPITRE_BARS // live.PALIERS_MAX * TEMPS_PAR_MESURE if premier else 0)
@@ -540,7 +657,7 @@ class Pilote:
             if not revient_au_drop:
                 lv.poser_humains_au_drop()
         deja = self._solo_joue.get(lv.columns[0], 0) if lv.in_break and lv.columns else 0
-        if deja and deja >= self._sejour_beats():
+        if deja and (not meme_break) and (deja >= self._sejour_beats()):
             lv.next_break_nearby()
             deja = 0
         gardees = {c for g in lv._memoire.values() for c in g}
@@ -552,8 +669,183 @@ class Pilote:
             self._dernier_pas_tv = self._maintenant
         self._deux_ecrans_faits = False
         lv._avant_suspension = None if lv.solo_kind != 'suspension' else lv._avant_suspension
+        self._suivre_la_sequence(avant)
         self._noter('mode', mode=kind, colonnes=list(lv.columns))
         self.apply_live()
+
+    def nouvelle_sequence(self, pourquoi: str, par_bascule: bool=False) -> None:
+        lv = self.live
+        ici = None if self._last is None else self._last.index
+        self.sequence += 1
+        lv.ouvrir_sequence(self.sequence)
+        self._sequence_debut = self._debut_de_mesure(ici)
+        self._ouverte_index, self._ouverte_par_bascule = (ici, par_bascule)
+        if lv.solo_kind is None and lv.columns:
+            if self.sequence > 1 and lv.dominante_tenue in lv.columns:
+                lv.changer_dominante()
+            else:
+                lv.dominante_tenue = None
+                lv.dominante_tenue = lv.colonne_dominante()
+                if lv.accent and lv.dominante_tenue not in lv.accent:
+                    lv.changer_dominante()
+        elif lv.solo_kind != 'break':
+            self._changer_au_retour = True
+        self._dom = lv.colonne_dominante()
+        self._dom_index = ici
+        if self._dernier_pas_tv is not None:
+            self._dernier_pas_tv = self._maintenant
+        self._noter('sequence', n=self.sequence, pourquoi=pourquoi, colonnes=list(lv.columns))
+
+    @staticmethod
+    def _debut_de_mesure(ici):
+        return None if ici is None else ici - ici % TEMPS_PAR_MESURE
+
+    def _famille_du_mode(self):
+        kind = self.live.solo_kind
+        return 'drop' if kind is None else 'break' if kind == 'break' else None
+
+    def _suivre_la_sequence(self, avant: str) -> None:
+        lv = self.live
+        famille = self._famille_du_mode()
+        if famille is None:
+            return
+        if self.sequence and famille == self._famille:
+            if famille == 'drop' and self._changer_au_retour:
+                self._changer_au_retour = False
+                if lv.dominante_tenue in lv.columns:
+                    lv.changer_dominante()
+                self._dom, self._dom_index = (lv.colonne_dominante(), self._last.index if self._last else None)
+            return
+        self._changer_au_retour = False
+        ici = None if self._last is None else self._last.index
+        prec = self._avant_bascule
+        if prec is not None and famille == prec['famille'] and (ici is not None) and (self._mode_debut is not None) and (ici - self._mode_debut < FAUX_BREAK_MESURES * TEMPS_PAR_MESURE):
+            self.sequence, self._sequence_debut = (prec['n'], prec['debut'])
+            lv.ouvrir_sequence(prec['n'], reprise=True)
+            self._dom, self._dom_index = (prec['dom'], prec['dom_index'])
+            self._ouverte_index, self._ouverte_par_bascule = (prec['ouverte'], prec['par_bascule'])
+            lv.dominante_tenue = prec['tenue']
+            self._mode_debut, self._avant_bascule = (prec['mode_debut'], None)
+            self._famille = famille
+            self._noter('sequence', n=self.sequence, colonnes=list(lv.columns), pourquoi="faux break : la séquence d'avant continue")
+            return
+        self._avant_bascule = {'famille': self._famille, 'n': self.sequence, 'debut': self._sequence_debut, 'dom': self._dom, 'dom_index': self._dom_index, 'tenue': lv.dominante_tenue, 'mode_debut': self._mode_debut, 'ouverte': self._ouverte_index, 'par_bascule': self._ouverte_par_bascule}
+        self._famille = famille
+        self._mode_debut = ici
+        self.nouvelle_sequence(pourquoi=f'le {famille} commence : nouvelle séquence, nouvelle dominante', par_bascule=True)
+
+    def _suivre_la_partie(self, partie) -> None:
+        avant = self._partie_vue
+        if partie:
+            self._partie_vue = partie
+        if not partie or not avant or partie == avant or (not self.autopilot) or (not self._live_active) or (not self.sequence) or (self._last is None):
+            return
+        if self._ouverte_par_bascule and self._ouverte_index is not None and (self._last.index - self._ouverte_index <= PARTIE_RETARD_MESURES * TEMPS_PAR_MESURE):
+            return
+        self.nouvelle_sequence(pourquoi='la partie du morceau change : nouvelle séquence, nouvelle dominante')
+        self.apply_live()
+
+    def _dominante(self):
+        lv = self.live
+        if lv.solo_kind is not None or not lv.columns:
+            return None
+        if not (lv.dominante or (lv.rafale and self.outils.actifs.get('plans'))):
+            return None
+        return lv.colonne_dominante()
+
+    def _tenir_dominante(self, beat) -> None:
+        lv = self.live
+        if self._sequence_debut is None:
+            self._sequence_debut = self._debut_de_mesure(beat.index)
+        if self._dom_index is None:
+            self._dom_index = beat.index
+        dom = self._dominante()
+        if dom is None or not self._live_active:
+            return
+        if dom != self._dom:
+            self._dom, self._dom_index = (dom, beat.index)
+            lv.dominante_tenue = dom
+            return
+        if (beat.index - self._sequence_debut) % (PHRASE_MESURES * TEMPS_PAR_MESURE):
+            return
+        duree = lv.seconds_by_column.get(dom) or self._mesures_s(PHRASE_MESURES)
+        lectures = (beat.index - self._dom_index) * self._periode() / duree
+        if lectures + 1e-06 < DOMINANTE_LECTURES:
+            return
+        lv.changer_dominante()
+        nouvelle = lv.colonne_dominante()
+        if nouvelle == dom:
+            return
+        self._depuis.pop(dom, None)
+        self._dom, self._dom_index = (nouvelle, beat.index)
+        if self._dernier_pas_tv is not None:
+            self._dernier_pas_tv = self._maintenant
+        self._noter('dominante', sort=dom, colonnes=list(lv.columns), mesure=self._bar_count(), pourquoi=f'la dominante a joué {int(lectures)} lectures, fin de phrase : elle cède sa place')
+        self.apply_live()
+
+    def _masque_voulu(self, beat) -> bool:
+        debut = self._sequence_debut
+        if debut is None:
+            debut = self._debut_de_mesure(beat.index)
+        mesures = max(0, beat.index - debut) // TEMPS_PAR_MESURE
+        phrase = mesures // PHRASE_MESURES + 1
+        return live.masque_actif(mesures % PHRASE_MESURES + 1, phrase, phrase, self.live.solo_kind or 'drop')
+
+    def _rythme_du_masque(self, beat) -> None:
+        if not self._live_active:
+            return
+        lv = self.live
+        voulu = self._masque_voulu(beat)
+        if voulu != self._masque_on:
+            self._masque_on = voulu
+            self._garder_la_dominante_sous_le_masque()
+            avant = [c for c in lv.columns if c in lv.mask_pool]
+            self.apply_live(garder_la_place=True)
+            apres = [c for c in lv.columns if c in lv.mask_pool]
+            if avant == apres:
+                self._remontrer()
+            else:
+                self._noter('masque', valeur=bool(apres), mesure=self._bar_count(), colonnes=list(lv.columns), pourquoi='fin de phrase : un masque prépare la phrase suivante' if apres else "la phrase suivante commence : le masque s'en va")
+                for slot, couche in enumerate(self.couches[:len(lv.columns)]):
+                    joue = self._playing.get(couche)
+                    if joue in lv.mask_pool and joue not in lv.columns:
+                        self.bridge.connect(lv.columns[slot], layer=couche)
+                        self._playing[couche] = lv.columns[slot]
+                self._remontrer()
+        slot = self._slot_masque()
+        if slot is None or slot >= len(lv.columns) or lv.columns[slot] not in lv.mask_pool:
+            return
+        couche, col = (self._couche(slot), lv.columns[slot])
+        if self._playing.get(couche) != col:
+            self.bridge.connect(col, layer=couche)
+            self._playing[couche] = col
+            self._remontrer()
+
+    def _garder_la_dominante_sous_le_masque(self) -> None:
+        lv, slot = (self.live, self._slot_masque())
+        if slot is None or slot >= len(lv.columns) or lv.solo_kind is not None:
+            return
+        dom = lv.colonne_dominante()
+        if lv.columns[slot] != dom or dom in lv.mask_pool:
+            return
+        autre = next((i for i in range(slot - 1, -1, -1) if lv.columns[i] not in lv.mask_pool), None)
+        if autre is not None:
+            lv.columns[slot], lv.columns[autre] = (lv.columns[autre], dom)
+
+    def _remontrer(self) -> None:
+        montree = self._shown
+        if montree is None:
+            return
+        self._shown = None
+        if isinstance(montree, tuple):
+            montree = self.layer
+        slot = self._slot_masque()
+        if slot is not None and montree == self._couche(slot):
+            montree = next((lay for lay in self.couches[:slot] if self._playing.get(lay) in self.live.columns), self.layer)
+        self._show_layer(montree)
+
+    def _reporter(self, demande: str) -> None:
+        self._noter('reporte', demande=demande, mesure=self._bar_count(), pourquoi='la dominante tient la séquence : le changement attend la séquence suivante')
 
     def _periode(self) -> float:
         return 60.0 / (self.bpm or 125.0)
@@ -569,9 +861,6 @@ class Pilote:
             return self.aftertv_sejour_s
         return self._mesures_s(AMBIANT_SEJOUR_MESURES if self.ambiant() else SEJOUR_AFTERTV_MESURES)
 
-    def _sejour_max_s(self) -> float:
-        return self._mesures_s(SEJOUR_MAX_MESURES)
-
     def _sejour_beats(self) -> float:
         return self._sejour_tv_s() / self._periode()
 
@@ -580,9 +869,8 @@ class Pilote:
         duree = self.live.seconds_by_column.get(col) or 0.0
         if self.live.in_suspension:
             return plafond_s(duree) / self._periode()
-        if self.autopilot and self.outils.actifs.get('plans') and (self.live.solo_kind == 'break'):
-            plafond = self._sejour_max_s()
-            return (min(LECTURES_MAX * duree, plafond) if duree else plafond) / self._periode()
+        if self.autopilot and self.live.solo_kind == 'break':
+            return BREAK_ECHANGE_MESURES * TEMPS_PAR_MESURE
         return self._sejour_beats()
 
     def _sejour_satellites(self) -> float:
@@ -626,18 +914,12 @@ class Pilote:
         if differe and differe[1] == self._section_depuis and (len(lv.columns) < differe[0]):
             return self.set_video_count(differe[0], reserve=False)
         plus_ancienne = min(lv.columns, key=lambda c: (self._depuis.get(c, now), c))
-        dominante = lv.columns[0] if lv.dominante else None
+        dominante = self._dominante()
         if dominante is not None:
-            duree = lv.seconds_by_column.get(dominante) or 0.0
-            plafond = self._sejour_max_s()
-            tient = min(LECTURES_MAX * duree, plafond) if duree else plafond
-            if now - self._depuis.get(dominante, now) >= tient:
-                plus_ancienne = dominante
-            else:
-                autres = [c for c in lv.columns if c != dominante]
-                if not autres:
-                    return
-                plus_ancienne = min(autres, key=lambda c: (self._depuis.get(c, now), c))
+            autres = [c for c in lv.columns if c != dominante]
+            if not autres:
+                return
+            plus_ancienne = min(autres, key=lambda c: (self._depuis.get(c, now), c))
         if plus_ancienne == lv.protegee:
             autres = [c for c in lv.columns if c not in (plus_ancienne, dominante)]
             if not autres:
@@ -646,7 +928,7 @@ class Pilote:
         self._depuis.pop(plus_ancienne, None)
         if lv.replace_column(plus_ancienne):
             self._noter('pas', sort=plus_ancienne, colonnes=list(lv.columns))
-            self.apply_live(garder_la_place=dominante is not None and plus_ancienne != dominante)
+            self.apply_live(garder_la_place=dominante is not None)
 
     def _break_alternance(self) -> None:
         if not (self.live.in_break and len(self.live.columns) > 1) or self._last is None:
@@ -713,7 +995,7 @@ class Pilote:
         self.apply_live()
 
     def _ouvrir_deux_ecrans(self, beat) -> None:
-        if not self._live_active or self._deux_ecrans_faits or self.section_kind not in ('drop', 'break') or (self.live.solo_kind not in (None, 'break')) or (len(self.live.columns) != 1):
+        if not self._live_active or self._deux_ecrans_faits or self.section_kind != 'drop' or (self.live.solo_kind is not None) or (len(self.live.columns) != 1):
             return
         if beat.index - self._section_depuis < DEUX_ECRANS_APRES_BARS * TEMPS_PAR_MESURE:
             return
@@ -778,12 +1060,7 @@ class Pilote:
             lv.bump_cues()
             self.apply_live(garder_la_place=True)
         elif outil == 'plans' and ordre.action == 'coupe':
-            col = lv.colonne_dominante()
-            if col is None and lv.columns:
-                col = lv.columns[0]
-            if col is not None and lv.replace_column(col):
-                self._depuis.pop(col, None)
-                self.apply_live()
+            self._reporter('relance')
         elif outil == 'plans':
             lv.set_dominante(bool(valeur))
             self.apply_live(garder_la_place=True)
@@ -863,8 +1140,10 @@ class Pilote:
         n = len(self.live.columns)
         couches = self.couches
         haut = couches[2] if len(couches) > 2 else None
-        trois_add = (self.mode_add or self._slot_masque() == 2) and n >= 3 and (haut is not None)
-        melange = (self.live.superposition or self.mode_add) and n > 1 and (not trois_add)
+        plus = self.mode_add and self._masque_on
+        dose = self.opacite if self._masque_on else 1.0
+        trois_add = (plus or self._slot_masque() == 2) and n >= 3 and (haut is not None)
+        melange = (self.live.superposition or plus) and n > 1 and (not trois_add)
         triple = melange and n >= 3 and (haut is not None) and self.live.trois_superposables([self._playing.get(c) for c in couches[:3]])
         if haut is not None:
             fusion_haut = BLEND_MELANGE if trois_add or triple else BLEND_NORMAL
@@ -880,18 +1159,18 @@ class Pilote:
             if self._shown != cle:
                 self._shown = cle
                 self.bridge.set_opacity(self.layer, 1.0)
-                self.bridge.set_opacity(self.layer_alt, self.opacite)
+                self.bridge.set_opacity(self.layer_alt, dose)
                 if haut is not None and n >= 3:
-                    self.bridge.set_opacity(haut, self.opacite if triple else 0.0)
+                    self.bridge.set_opacity(haut, dose if triple else 0.0)
             return
         if trois_add:
-            self.bridge.set_opacity(haut, self.opacite)
+            self.bridge.set_opacity(haut, dose)
             if layer == haut:
                 return
         if self._shown == layer:
             return
         self._shown = layer
-        self.bridge.set_opacity(layer, self.opacite)
+        self.bridge.set_opacity(layer, dose)
         for autre in couches:
             if autre != layer and (not (trois_add and autre == haut)):
                 self.bridge.set_opacity(autre, 0.0)

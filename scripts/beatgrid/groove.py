@@ -11,16 +11,17 @@ FENETRE_SWING = 32
 MIN_TEMPS_SWING = 16
 KICKS_MIN_SWING = 12
 KICKS_PART_SWING = 0.6
-KICK_AVANT_S = 0.13
-KICK_APRES_S = 0.03
+KICK_RETARD_S = 0.002
+KICK_AVANT_S = KICK_RETARD_S + 0.084
+KICK_APRES_S = 0.076 - KICK_RETARD_S
 PIC_HAT_MIN = 1.5
 SWING_DROIT = 55.0
 SWING_FORT = 60.0
 MESURES_BASE_FILL = 8
 FILL_RAPPORT = 1.8
 FILL_FIN_DEBUT = 1.25
-POMPE_AVANT_S = (0.09, 0.02)
-POMPE_APRES_S = (0.04, 0.15)
+POMPE_AVANT_S = (0.044 + KICK_RETARD_S, -0.026 + KICK_RETARD_S)
+POMPE_APRES_S = (0.086 - KICK_RETARD_S, 0.196 - KICK_RETARD_S)
 POMPE_MIN_KICKS = 12
 POMPE_FENETRE = 48
 POMPE_MIN_DB = 3.0
@@ -117,7 +118,7 @@ class Groove:
             niv_aigu.append(((ti - debut) / periode, b[BANDES_CRASH[0]:BANDES_CRASH[1]]))
         nb = np.maximum(nb, 1)
         flux_total = sum((f for _, f in flux_tr)) / periode if flux_tr else None
-        return {'rang': e['rang'], 'place': place, 'debut': debut, 'periode': periode, 'kicks': kicks, 'caisses': list(e.get('caisses') or []), 'profil_tout': profil_tout / nb, 'profil_aigu': profil_aigu / nb, 'flux': flux_total, 'niv_aigu': niv_aigu}
+        return {'rang': e['rang'], 'place': place, 'debut': debut, 'periode': periode, 'kicks': kicks, 'caisses': list(e.get('caisses') or []), 'frappes_sans_kick': bool(e.get('frappes_sans_kick')), 'profil_tout': profil_tout / nb, 'profil_aigu': profil_aigu / nb, 'flux': flux_total, 'niv_aigu': niv_aigu}
 
     def _swing(self) -> None:
         e = self._etat
@@ -192,7 +193,8 @@ class Groove:
             flux = None
         caisses = np.zeros(4)
         for i, t in enumerate(m):
-            caisses[i] = len([c for c in t['caisses'] if all((abs(c - k) >= ECART_KICK_S for k in t['kicks']))])
+            ecart = 0.0 if t['frappes_sans_kick'] else ECART_KICK_S
+            caisses[i] = len([c for c in t['caisses'] if all((abs(c - k) >= ecart for k in t['kicks']))])
         mesure = {'rang': m[0]['rang'], 'flux': flux, 'caisses': caisses}
         self._mesures.append(mesure)
         self._fill(mesure)

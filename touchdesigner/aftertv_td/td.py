@@ -2,8 +2,8 @@ import os
 import time
 import numpy as np
 from . import bibliotheque, briques, english, manifeste
-REGLAGES = {'kick': {}, 'grille': {'Bpm': 128.0, 'Phrase': 16}, 'sections': {'Source': 'sound', 'Linearbass': False}, 'oreille': {'Fine': True, 'Kick': 'sound'}, 'montage': {'Loops': '', 'Loopsfolder': '', 'Mood': 'all', 'Ear': ''}}
-MENUS = {'sound': 'son', 'channels': 'canaux', 'channel': 'canal', 'all': 'tout'}
+REGLAGES = {'kick': {'Hits': 'predicted', 'Advance': 0.0}, 'grille': {'Bpm': 128.0, 'Phrase': 16}, 'sections': {'Source': 'sound', 'Linearbass': False}, 'oreille': {'Fine': True, 'Kick': 'sound'}, 'montage': {'Loops': '', 'Loopsfolder': '', 'Mood': 'all', 'Ear': ''}}
+MENUS = {'sound': 'son', 'channels': 'canaux', 'channel': 'canal', 'all': 'tout', 'predicted': 'prevu', 'heard': 'entendu'}
 
 def _par(comp, nom, defaut):
     p = getattr(getattr(comp, 'par', None), nom, None)
@@ -32,7 +32,7 @@ def reglages(comp, nom: str) -> dict:
 
 def fabrique(nom: str, sr: int, r: dict, trouver=None):
     if nom == 'kick':
-        return briques.Kick(sr)
+        return briques.Kick(sr, source=MENUS.get(r['Hits'], r['Hits']), avance_ms=float(r['Advance'] or 0.0))
     if nom == 'grille':
         return briques.Grille(sr, bpm=r['Bpm'] or 128.0, mesures_par_phrase=int(r['Phrase'] or 16))
     if nom == 'sections':

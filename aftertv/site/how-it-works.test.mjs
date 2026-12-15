@@ -207,7 +207,21 @@ test("les règles qui jouent viennent de l'état, les autres dorment", () => {
   assert.match(r.V41, /8 s/);
   assert.equal(r.V42, 'L5 just left, the others stayed');
   assert.equal(r.V46, 'the loops on screen share shape square');
-  assert.equal(r.V98, 'cuts fall on the hi-hat');
+  assert.equal(
+    r.V98,
+    'a break is on: a kick jumps inside the same loop, nothing else cuts',
+    'V72 : le break ne suit plus le déclencheur',
+  );
+  assert.equal(
+    reglesActives(vue({ mode: 'drop', outils: { declencheur: 'hihat' } })).V98,
+    'cuts fall on the hi-hat',
+  );
+  assert.equal(r.V116, void 0);
+  assert.match(
+    reglesActives(vue({ mode: 'drop', calme: true })).V116,
+    /picture holds/,
+    "V116 : le calme tient l'image",
+  );
   assert.equal(r.V68, 'new dominant loop: L7');
   assert.equal(r.V71, 'the rhythm just turned to broken beat');
   assert.ok(r.V72 && r.V85 && r.V74);
@@ -360,6 +374,33 @@ test('étape 11, V68 · V42 : x tient, une seule loop change à la fois, la plus
     SIM_MESURES,
   );
   assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map(simTag), [0, 0, 1, 1, 2, 2, 3, 3]);
+});
+test("V72 et V116 : l'échange du break et le calme se lisent au journal, en anglais", () => {
+  const ech = gesteEn(
+    geste({
+      quoi: 'echange',
+      sort: 3,
+      pourquoi: '16 mesures de break : la loop laisse sa place à une autre',
+    }),
+    (c) => `L${c}`,
+  );
+  assert.equal(ech.quoi, 'L3 makes way for another break loop');
+  assert.equal(ech.pourquoi, '16 bars of break: the loop makes way for another');
+  const calme = gesteEn(
+    geste({
+      quoi: 'calme',
+      valeur: true,
+      pourquoi: "le son passe 18 dB sous les drops du morceau : l'image tient",
+    }),
+  );
+  assert.deepEqual(calme, {
+    quoi: 'Quiet: the picture holds',
+    pourquoi: "the sound sits 18 dB below the track's drops: the picture holds",
+  });
+  assert.equal(
+    gesteEn(geste({ quoi: 'calme', valeur: false, pourquoi: 'le son revient : le montage reprend' })).quoi,
+    'The edit cuts again',
+  );
 });
 test('étape 11, V98 : chaque séquence coupe sur le kick, puis la caisse claire, puis le charleston', () => {
   const suit = Array.from({ length: SIM_MESURES }, (_, m) => simCoupe(m * 16).suit);

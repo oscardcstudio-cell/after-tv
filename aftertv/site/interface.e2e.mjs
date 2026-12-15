@@ -1991,6 +1991,9 @@ try {
         titre: e.querySelector('.suggestion-titre').textContent,
         n: e.querySelectorAll('.chaine img').length,
         ordi: !e.querySelector('#suggestion-ordi').hidden && e.querySelector('#suggestion-ordi').textContent,
+        onglets:
+          !e.querySelector('#suggestion-onglets').hidden &&
+          e.querySelector('#suggestion-onglets').textContent,
         peut: !!navigator.userAgentData && !!navigator.mediaDevices?.getDisplayMedia,
         filtres: [...e.querySelectorAll('img')].map((i) => getComputedStyle(i).filter),
         haut: r.top,
@@ -2004,8 +2007,12 @@ try {
     });
     verifie(
       (s.peut
-        ? s.titre === 'No sound is coming in.' && s.ordi === 'Computer soundBest'
-        : s.titre === 'No sound is coming in. Listen with Intergalactic FM.' && s.ordi === false) &&
+        ? s.titre === 'No sound is coming in.' &&
+          s.ordi === 'Computer sound' &&
+          s.onglets === 'Browser tabBest'
+        : s.titre === 'No sound is coming in. Listen with Intergalactic FM.' &&
+          s.ordi === false &&
+          s.onglets === false) &&
         s.n === 3 &&
         s.filtres.every((f) => f === 'grayscale(1)') &&
         s.credit === 'https://www.intergalactic.fm/' &&
@@ -2624,10 +2631,15 @@ try {
     );
     verifie(true, 'moteur prêt : « Computer sound » cliquable');
     verifie(
-      await page.evaluate(() =>
-        /Best/.test(document.querySelector("#sources [data-source='system'] .meilleur").textContent),
-      ),
-      'Computer sound : « Best » et la flèche à droite',
+      await page.evaluate(() => {
+        const b = document.querySelector("#sources [data-source='onglets']");
+        return (
+          !!b &&
+          /Best/.test(b.querySelector('.meilleur').textContent) &&
+          b.nextElementSibling?.dataset.source === 'system'
+        );
+      }),
+      'Browser tab : en tête, « Best » et la flèche à droite, Computer sound dessous',
     );
     verifie(
       await page.evaluate(() => {
