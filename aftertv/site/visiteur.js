@@ -15,6 +15,7 @@ import { lecteurDuLien, SERVICES } from './liens.js';
 import { chercherTitreLien, titreOnglet } from './titre-lien.js';
 import { creerLecteur } from './lecteur.js';
 import { creerTitre } from './titre.js';
+import { creerOnde } from './onde.js';
 import { creerAuto } from './vhs.js';
 import { lireSoiree, tagsSoiree, creerRougeNoir, installerRougeNoir } from './soiree.js';
 const T = {
@@ -289,6 +290,7 @@ function installerVisiteur(api) {
     tempo = null,
     temps = -1,
     moodEntendu = null;
+  let onde = null;
   let moteur = null,
     moteurPromesse = null,
     moteurEchec = PARAMS.has('sans_moteur');
@@ -394,6 +396,7 @@ function installerVisiteur(api) {
       temps = Number.isFinite(pos) ? pos : (temps + 1) % 4;
       majTap();
       majSequenceur(r, temps);
+      if (temps === 0) onde?.mesure();
       const d = e?.outils?.declencheur || null;
       if (d !== declencheurJoue) {
         declencheurJoue = d;
@@ -1384,6 +1387,7 @@ function installerVisiteur(api) {
               el('span', { class: 'points', id: 'tap-points' }, el('i'), el('i'), el('i'), el('i')),
             ),
           ),
+          el('canvas', { class: 'onde', id: 'tap-onde', 'aria-hidden': 'true' }),
           el('button', { class: 'fantome tap', type: 'button', id: 'tap-tap', onclick: taper }, T.tap),
           el(
             'div',
@@ -1758,10 +1762,18 @@ function installerVisiteur(api) {
         : []),
     );
   }
+  function majOnde(montre) {
+    const c = $('tap-onde');
+    if (!c) return;
+    onde ??= creerOnde(c, { analyseur: () => moteur?.analyseur ?? null, moinsDAnimation });
+    if (montre) onde.demarrer();
+    else onde.arreter();
+  }
   function majTap() {
     const s = document.querySelector('[data-section="tap"]');
     if (!s) return;
     const montre = tapDispo();
+    majOnde(montre);
     if (s.hidden !== !montre) {
       s.hidden = !montre;
       api.rafraichirSections();

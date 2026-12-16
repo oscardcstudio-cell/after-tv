@@ -545,12 +545,17 @@ async function creerMoteur({ config = {}, params = new URLSearchParams() } = {})
         verifier();
       }
       src.node.connect(noeud);
+      const analyseur = ctx.createAnalyser();
+      analyseur.fftSize = 1024;
+      analyseur.smoothingTimeConstant = 0;
+      src.node.connect(analyseur);
       if (src.monitor && !params.has('muet')) src.node.connect(ctx.destination);
       const fps = ctx.sampleRate / HOP;
       rt = {
         ctx,
         noeud,
         src,
+        analyseur,
         fps,
         source,
         radio: radio?.n ?? null,
@@ -834,6 +839,9 @@ async function creerMoteur({ config = {}, params = new URLSearchParams() } = {})
     },
     get ecoute() {
       return !!rt;
+    },
+    get analyseur() {
+      return rt?.analyseur ?? null;
     },
     get demarrage() {
       return enCours !== null;

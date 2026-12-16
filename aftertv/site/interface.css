@@ -1510,6 +1510,12 @@ html.lecture #suggestion-radio p {
 #panneau .reglages-tap .aide {
   margin-top: 0;
 }
+.onde {
+  display: block;
+  width: 100%;
+  height: 56px;
+  margin-bottom: var(--s3);
+}
 .sequenceur {
   display: grid;
   grid-template-columns: repeat(16, auto);
