@@ -1,3 +1,4 @@
+# Traduit les tags d'un morceau en descripteurs, ambiances, chaleur, lumière et énergie pour guider le choix des clips. Importé par lastfm.py.
 import re
 import unicodedata
 AMBIANCES = ('violent', 'inquiétant', 'sensuel', 'tendu', 'hypnotique', 'épique', 'contemplatif', 'onirique')

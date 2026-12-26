@@ -1,3 +1,4 @@
+# Demande à Last.fm les tags d'un morceau reconnu, ou de son artiste, écarte le bruit et en tire les champs d'ambiance. Importé par morceau.py.
 import json
 import re
 import urllib.parse
