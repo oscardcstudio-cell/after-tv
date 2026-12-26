@@ -1,3 +1,4 @@
+# Tire du spectre de chaque temps le swing, les fills, le pompage sous le kick, le demi-tempo et les coups de cymbale crash. Chargé par l'écoute de la page.
 from collections import deque
 import numpy as np
 BANDES_TOUT = (0, 24)

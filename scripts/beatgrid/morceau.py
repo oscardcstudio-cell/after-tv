@@ -1,3 +1,4 @@
+# Lit les réponses de services de reconnaissance musicale, complète tempo, durée et styles via des bases en ligne et arbitre le titre retenu. Importé par le pilote de la page pour classer les styles.
 import asyncio
 import base64
 import hashlib

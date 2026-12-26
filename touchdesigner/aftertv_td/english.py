@@ -1,3 +1,4 @@
+# Traduit entre français et anglais les noms de blocs, de canaux et les textes exposés hors du moteur. Importé par le composant TouchDesigner et la passerelle OSC.
 import re
 BRICKS = {'kick': 'kick', 'grille': 'grid', 'sections': 'sections', 'oreille': 'ear', 'montage': 'montage'}
 BRICKS_FR = {v: k for k, v in BRICKS.items()}

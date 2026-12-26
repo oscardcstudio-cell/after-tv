@@ -1,3 +1,5 @@
+// Mesure la fluidité de la page en lecture : images par seconde, tâches longues, vidéos saccadées ou en attente, fonctions les plus coûteuses, et enregistre un profil CPU.
+// Lancer : node scripts/aftertv/mesure_lag.mjs [adresse] [secondes]
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 const require2 = createRequire(import.meta.url);

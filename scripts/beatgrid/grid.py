@@ -1,3 +1,4 @@
+# Lit et écrit les réglages et les tags des clips, ouvre une composition Resolume (ou sa copie compressée) pour en tirer les repères et prépare les pas du séquenceur. Importé par le moteur de montage.
 import gzip
 import json
 import os

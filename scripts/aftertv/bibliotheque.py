@@ -1,3 +1,5 @@
+# Croise le manifeste en ligne avec les tags locaux et les identifiants Drive, et écrit un JSON : originaux, noms anglais et clips réservés aux adultes. Aussi appelé par le script de déploiement.
+# Lancer : python scripts/aftertv/bibliotheque.py <manifeste.json> <sortie.json>
 import json
 import ntpath
 import os

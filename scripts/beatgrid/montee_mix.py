@@ -1,3 +1,4 @@
+# Estime temps par temps la montée en cours (filtre, bruit, hauteur, énergie) et détecte deux morceaux superposés d'après les kicks. Chargé par l'écoute de la page et la détection de nouveau morceau.
 import numpy as np
 N_BANDES = 24
 _MEL_HZ = (40.0, 11000.0)

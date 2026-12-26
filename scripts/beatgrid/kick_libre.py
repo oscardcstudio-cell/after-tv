@@ -1,3 +1,4 @@
+# Repère la grosse caisse dans des blocs audio sans grille de tempo, par un score pondéré sur l'attaque et les bandes de fréquence, et rend les instants. Importé par l'écoute de la page.
 import collections
 import itertools
 import numpy as np

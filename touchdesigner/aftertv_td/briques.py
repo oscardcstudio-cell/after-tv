@@ -1,3 +1,4 @@
+# Emballe le moteur After TV en cinq blocs (kick, grille, sections, écoute, montage) qui reçoivent son et commandes et rendent des canaux. Importé par le composant TouchDesigner et la passerelle OSC.
 import math
 import numpy as np
 from . import RACINE

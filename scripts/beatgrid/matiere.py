@@ -1,3 +1,4 @@
+# Décrit la matière du son (brillance, grain, réverbération, dynamique, tonalité) et la traduit en critères visuels pour choisir les clips. Chargé par l'écoute et le pilote de la page.
 from collections import deque
 import numpy as np
 try:

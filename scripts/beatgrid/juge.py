@@ -1,3 +1,4 @@
+# Décide si un kick est présent sur un temps donné, en comparant sa montée et son niveau à ceux des temps récents. Importé par l'horloge de tempo.
 import collections
 from statistics import median
 PART_MONTEE = 0.5

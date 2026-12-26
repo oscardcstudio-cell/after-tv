@@ -1,3 +1,4 @@
+# Charge la liste des loops du montage depuis les tags locaux ou la bibliothèque publiée, avec les chemins des vidéos locales et une colonne pour chacune. Importé par le composant TouchDesigner et la passerelle OSC.
 import json
 import os
 import shutil

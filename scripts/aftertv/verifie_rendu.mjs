@@ -1,3 +1,5 @@
+// Ouvre la page explicative en ligne, vérifie au besoin la version publiée, contrôle que toutes les cartes de règles s'affichent sans erreur et sort en échec sinon.
+// Lancer : node scripts/aftertv/verifie_rendu.mjs [adresse] [version] [capture.png]
 import { createRequire } from 'node:module';
 const require2 = createRequire(import.meta.url);
 const { chromium } = require2('playwright');

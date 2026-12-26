@@ -1,3 +1,4 @@
+# Garde l'état des couches vidéo (clip, opacité, fusion, point de départ, tempo) à chaque ordre du montage et peut l'envoyer à un relais en ligne. Importé par le pilote de la page.
 import json
 import sys
 import threading

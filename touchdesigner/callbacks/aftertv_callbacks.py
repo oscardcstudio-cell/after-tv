@@ -1,3 +1,4 @@
+# Code du Script CHOP dans TouchDesigner, recopié dans le composant à sa construction : retrouve le dossier du module et recalcule la brique à chaque image.
 import os
 import sys
 

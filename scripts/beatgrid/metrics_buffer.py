@@ -1,3 +1,5 @@
+# Analyse un fichier audio par fenêtres glissantes avec librosa et affiche une ligne JSON par fenêtre : tempo, énergie, bandes, percussif, tonalité, tendance.
+# Lancer : python scripts/beatgrid/metrics_buffer.py <fichier audio> [--fenetre 10] [--pas 5]
 import argparse
 import json
 import sys

@@ -1,3 +1,4 @@
+# Lit dans les tags d'une loop ses coupes de plans et dit si leur rythme colle au tempo ou va trop vite. Importé par le moteur de montage.
 from dataclasses import dataclass
 TEMPO_COLLE = 0.04
 RAPPORTS = (1.0, 2.0, 0.5, 4.0, 0.25)

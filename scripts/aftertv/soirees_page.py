@@ -1,3 +1,4 @@
+# Construit la liste des loops et la configuration d'une page de soirée à thème : ajoute les tags, met en avant les colonnes du thème et les loops en plus. Importé par le script de déploiement.
 import os
 REPO = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 SOIREES = os.path.join(REPO, 'aftertv', 'soirees')

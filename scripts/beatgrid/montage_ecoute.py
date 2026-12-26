@@ -1,3 +1,4 @@
+# À chaque mesure, ordonne de reprendre les loops quand une partie, un riff ou un titre revient, ou d'en changer quand le rythme change. Importé par le pilote de la page.
 PHOTOS_MAX = 512
 ECART_MESURES = 8
 RIFF_RECUL = 16

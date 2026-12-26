@@ -1,3 +1,4 @@
+# Signale qu'un nouveau morceau a commencé en faisant voter plusieurs indices : fin de mix, silence, tempo, tonalité, timbre et kick. Chargé par l'écoute de la page.
 import numpy as np
 MIN_ENTRE_S = 120.0
 VOTE_S = 20.0

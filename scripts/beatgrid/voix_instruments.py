@@ -1,3 +1,4 @@
+# Lisse les scores d'un classifieur audio pour dire s'il y a du chant ou de la parole, puis oriente le choix des clips (visages, plans larges, mouvements). Importé par l'écoute de la page.
 CHANT = {'Singing', 'Male singing', 'Female singing', 'Child singing', 'Synthetic singing', 'Rapping', 'Choir', 'Humming', 'Chant', 'Vocal music', 'A capella', 'Yodeling'}
 PAROLE = {'Speech', 'Narration, monologue', 'Conversation', 'Male speech, man speaking', 'Female speech, woman speaking'}
 CLASSES = CHANT | PAROLE

@@ -1,3 +1,4 @@
+# Détecte à chaque temps la présence d'une basse, d'un synthé mélodique et d'une nappe, avec lissage et temps de tenue. Chargé par l'écoute de la page.
 import numpy as np
 BANDE_GRAVE = 0
 BANDES_MEDIUM = slice(2, 7)

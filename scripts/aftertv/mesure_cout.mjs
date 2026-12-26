@@ -1,3 +1,5 @@
+// Ouvre la page dans un navigateur sans écran, lance la lecture, puis affiche le nombre de requêtes et les Mo transférés par type et par hôte, au chargement puis pendant la lecture.
+// Lancer : node scripts/aftertv/mesure_cout.mjs [adresse] [secondes]
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const adresse = process.argv[2] || 'https://odcstudio.fr/after-tv/';

@@ -1,3 +1,4 @@
+# Coeur du montage en direct : choisit les loops de chaque écran selon drop ou break, humeur, styles, tempo et ce qui a déjà été vu. Importé par le pilote de la page et les scripts de publication.
 import collections
 import ntpath
 import os

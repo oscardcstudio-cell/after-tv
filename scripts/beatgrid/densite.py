@@ -1,3 +1,4 @@
+# Compte les coups de kick, charleston, caisse claire et notes par temps pour dire si le son est plein, s'il monte ou quel instrument entre. Importé par l'écoute de la page.
 import collections
 import statistics
 TEMPS_PAR_MESURE = 4

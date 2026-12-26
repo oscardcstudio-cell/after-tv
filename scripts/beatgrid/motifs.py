@@ -1,3 +1,4 @@
+# Relève la figure de kick, caisse claire et charleston sur seize pas, les silences, les notes, les riffs qui reviennent et les accords. Chargé par l'écoute de la page et la détection de nouveau morceau.
 import collections
 import numpy as np
 TEMPS_PAR_MESURE = 4

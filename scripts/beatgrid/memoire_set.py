@@ -1,3 +1,4 @@
+# Retient la longueur habituelle de chaque partie du morceau et suit l'énergie du set sur plusieurs minutes : montée, pic, stable ou redescente. Importé par l'écoute de la page.
 import statistics
 FENETRE_S = 300.0
 ARC_MIN_S = 600.0

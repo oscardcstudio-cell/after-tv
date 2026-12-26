@@ -1,3 +1,4 @@
+# Pilote automatique des effets : d'après le moment du morceau, rend des ordres sur le nombre d'écrans, rafale, strobe, masque, traînées et déclencheur des coupes. Importé par le pilote de la page.
 import random
 from dataclasses import dataclass
 TEMPS_PAR_MESURE = 4

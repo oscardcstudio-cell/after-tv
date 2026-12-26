@@ -1,3 +1,4 @@
+# Résume les dix dernières secondes de son (volume, tendance, brillance), les compare aux lectures passées et nomme le moment : relance, plein, allégé ou montée. Importé par l'écoute de la page.
 import collections
 import numpy as np
 FENETRE_S = 10.0

@@ -1,3 +1,4 @@
+# Fait avancer une suite de pas (colonne et repère) à chaque temps, mesure ou coup entendu, et change de motif au bon moment. Importé par le moteur de montage et le pilote de la page.
 from dataclasses import dataclass, field
 CADENCES = ('beat', '2beats', 'bar', 'kick', 'snare', 'hihat', 'notes')
 PULSE_CADENCES = ('kick', 'snare', 'hihat', 'notes')
